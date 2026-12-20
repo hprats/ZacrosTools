@@ -1,5 +1,7 @@
 from pathlib import Path
 import numpy as np
+from zacrostools._analysis import get_analysis_indices
+from zacrostools.custom_exceptions import KMCOutputError
 import pandas as pd
 from zacrostools.general_output import parse_general_output_file
 from typing import Union, List, Tuple, Optional, Dict
@@ -18,20 +20,15 @@ def parse_procstat_output_file(procstat_output_path: Union[str, Path],
     ----------
     procstat_output_path : Union[str, Path]
         Path to the **folder** that contains 'procstat_output.txt'.
-    analysis_range : List[float], optional
-        A list of two elements `[start_percent, end_percent]` specifying the portion of the entire simulation
-        to consider for analysis. The values should be between 0 and 100, representing percentages of the
-        total simulated time or the total number of events, depending on `range_type`. For example,
-        `[50, 100]` would analyze only the latter half of the simulation. Default is `[0.0, 100.0]`.
-    range_type : str, optional
-        Determines the dimension used when applying `analysis_range`:
-        - `'time'`: The percentages in `analysis_range` refer to segments of the total simulated time.
-        - `'nevents'`: The percentages in `analysis_range` refer to segments of the total number of simulated events.
-        Default is `'time'`.
+    analysis_range : List[float]
+        Inclusive percentage bounds relative to this file's last observation.
+        Only observations within the requested interval are used.
+    range_type : str
+        Either 'time' or 'nevents'.
 
     Returns
     -------
-    Tuple[pd.DataFrame, float, float]
+    Tuple[pd.DataFrame, float, int, float]
         A tuple containing:
         - A DataFrame where each row corresponds to an elementary step (without _fwd/_rev suffix)
           and the columns are:
@@ -56,7 +53,7 @@ def parse_procstat_output_file(procstat_output_path: Union[str, Path],
         lines = [line.strip() for line in f if line.strip()]
 
     if not lines:
-        raise ValueError("The output file is empty.")
+        raise KMCOutputError(f"No observations in '{output_file}'.")
 
     header_line = lines[0]
     headers = header_line.split()
@@ -172,59 +169,17 @@ def parse_procstat_output_file(procstat_output_path: Union[str, Path],
     times = np.array(times, dtype=float)
     cumulative_counts = np.array(cumulative_counts, dtype=int)  # shape: (Nblocks, Ncolumns_in_header)
 
-    if len(times) == 0:
-        raise ValueError("No data found in procstat_output.txt.")
-
-    finaltime = times[-1]
-    final_nevents = total_events[-1]
-
-    start_percent = analysis_range[0]
-    end_percent = analysis_range[1]
-
-    if range_type not in ['time', 'nevents']:
-        raise ValueError("range_type must be either 'time' or 'nevents'.")
-
-    if range_type == 'time':
-        # Convert percent of time to actual time
-        start_time = (start_percent / 100.0) * finaltime
-        end_time = (end_percent / 100.0) * finaltime
-
-        # Find indices that bracket start_time and end_time
-        # We want the block that is just before or at start_time and the block at or just after end_time
-        start_idx = np.searchsorted(times, start_time, side='right') - 1
-        if start_idx < 0:
-            start_idx = 0
-        end_idx = np.searchsorted(times, end_time, side='right') - 1
-        if end_idx < 0:
-            end_idx = 0
-        end_idx = min(end_idx, len(times) - 1)
-
-    else:  # range_type == 'nevents'
-        # Convert percent of events to actual number of events
-        start_nevents = (start_percent / 100.0) * final_nevents
-        end_nevents = (end_percent / 100.0) * final_nevents
-
-        start_idx = np.searchsorted(total_events, start_nevents, side='right') - 1
-        if start_idx < 0:
-            start_idx = 0
-        end_idx = np.searchsorted(total_events, end_nevents, side='right') - 1
-        if end_idx < 0:
-            end_idx = 0
-        end_idx = min(end_idx, len(total_events) - 1)
-
-    # If start_idx and end_idx are the same, it means zero-length window. Handle gracefully:
-    if start_idx == end_idx:
-        # This might indicate that the chosen window doesn't contain any interval
-        # We can either raise an error or return an empty DataFrame
-        return pd.DataFrame(columns=['noccur_fwd', 'noccur_rev', 'noccur_net']), 0.0, 0, 1.0
-
-    # Calculate the differences in times and events
+    values = times if range_type == 'time' else total_events
+    start_idx, stop = get_analysis_indices(values, analysis_range, range_type, output_file)
+    end_idx = stop - 1
     delta_time = times[end_idx] - times[start_idx]
     delta_events = total_events[end_idx] - total_events[start_idx]
-
-    # If delta_time is zero, that means no time interval. Avoid division by zero:
-    if delta_time <= 0.0:
-        return pd.DataFrame(columns=['noccur_fwd', 'noccur_rev', 'noccur_net']), 0.0, int(delta_events), 1.0
+    if delta_time <= 0:
+        raise KMCOutputError(
+            f"At least two observations at distinct increasing times are required in "
+            f"'{output_file}' for analysis_range={analysis_range}, range_type='{range_type}'. "
+            "Widen the range or report process statistics more frequently."
+        )
 
     # Compute differences in counts for each event
     # cumulative_counts[end_idx] - cumulative_counts[start_idx]

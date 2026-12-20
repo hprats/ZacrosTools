@@ -41,8 +41,12 @@ class KMCOutput:
         Lattice energy (in eV·Å⁻²).
     final_energy : float
         Final lattice energy (in eV·Å⁻²).
-    finaltime : float
-        Final simulated time (in seconds).
+    initial_time, final_time, delta_time : float
+        First time, last time and elapsed seconds in the selected species data.
+    initial_nevents, final_nevents, delta_nevents : int
+        First and last cumulative event counts and their difference.
+    n_observations : int
+        Number of selected rows from specnum_output.txt.
     gas_specs_names : List[str]
         Gas species names.
     n_gas_species : int
@@ -81,10 +85,8 @@ class KMCOutput:
             The path where the output files are located. (Previously named 'path'.)
             For backward compatibility, you can still pass this value using the keyword 'path'.
         analysis_range : List[float], optional
-            A list of two elements `[start_percent, end_percent]` specifying the portion of the entire simulation
-            to consider for analysis. The values should be between 0 and 100, representing percentages of the
-            total simulated time or the total number of events, depending on `range_type`. For example,
-            `[50, 100]` would analyze only the latter half of the simulation. Default is `[0.0, 100.0]`.
+            Inclusive percentage bounds relative to the final time or event count
+            in specnum_output.txt. Defaults to [0, 100]. Empty windows raise KMCOutputError.
         range_type : str, optional
             Determines the dimension used when applying `analysis_range`:
             - `'time'`: The percentages in `analysis_range` refer to segments of the total simulated time.
@@ -135,7 +137,13 @@ class KMCOutput:
 
         self.nevents = data_specnum[:, 1]
         self.time = data_specnum[:, 2]
-        self.final_time = data_specnum[-1, 2]
+        self.n_observations = len(self.time)
+        self.initial_time = self.time[0]
+        self.final_time = self.time[-1]
+        self.delta_time = self.final_time - self.initial_time
+        self.initial_nevents = int(self.nevents[0])
+        self.final_nevents = int(self.nevents[-1])
+        self.delta_nevents = self.final_nevents - self.initial_nevents
         self.energy = data_specnum[:, 4] / self.area  # in eV/Å2
 
         # If the energy is constant, avoid numerical noise in polyfit by setting slope to zero.
