@@ -238,6 +238,9 @@ def plot_heatmap(
                 elif z in {"coverage", "finaltime", "final_energy", "energyslope"}:
                     z_axis[j, i] = df.loc[folder_name, z]
 
+    if z in ('tof', 'dtof') and not np.isfinite(z_axis).any():
+        raise PlotError("No valid rates to plot. Check the analysis range and production thresholds.")
+
     x_axis, y_axis = np.meshgrid(x_list, y_list)
 
     plot_types = {

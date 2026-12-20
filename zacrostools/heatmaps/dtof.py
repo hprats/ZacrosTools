@@ -285,6 +285,9 @@ def plot_dtof(
 
             z_axis[j, i] = dtof_val
 
+    if not np.isfinite(z_axis).any():
+        raise PlotError("No valid rates to plot. Check the analysis range and production thresholds.")
+
     x_axis, y_axis = np.meshgrid(x_list, y_list)
 
     # --- Determine normalization parameters ---

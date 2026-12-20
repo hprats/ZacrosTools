@@ -66,6 +66,9 @@ def detect_issues(job_path,
         warnings.warn(f"Not enough data points to perform regression for {job_path}. Got {len(nevents_reduced)} points. Marking simulation as having issues.", UserWarning)
         return True
 
+    if np.ptp(time_reduced) == 0 or np.ptp(nevents_reduced) == 0:
+        return True
+
     # Check for trend in energy using linear regression
     coeffs_energy = np.polyfit(nevents_reduced, energy_reduced, 1)
     slope_energy = coeffs_energy[0]

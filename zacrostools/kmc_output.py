@@ -1,4 +1,5 @@
 import os
+import warnings
 import numpy as np
 from typing import Union
 from zacrostools.simulation_input import parse_simulation_input_file
@@ -60,12 +61,13 @@ class KMCOutput:
         Simulated time (in seconds).
     tof : Dict[str, float]
         TOF (Turnover Frequency) of gas species (in molecules·s⁻¹·Å⁻²). Example: `KMCOutput.tof['CO2']`.
+        NaN when fewer than two distinct simulation times are available.
     total_coverage : np.ndarray
         Total coverage of surface species over time (in %).
     total_coverage_per_site_type : Dict[str, np.ndarray]
         Total coverage of surface species per site type over time (in %). Example: `KMCOutput.total_coverage_per_site_type['top']`.
     total_production : Dict[str, float]
-        Total number of gas species produced. Example: `KMCOutput.total_production['CO']`.
+        Net change in molecule count, or NaN without a nonzero time interval. Example: `KMCOutput.total_production['CO']`.
     """
 
     def __init__(self, job_path: str = None, analysis_range: Union[list, None] = None, range_type: str = 'time',
@@ -137,7 +139,9 @@ class KMCOutput:
         self.energy = data_specnum[:, 4] / self.area  # in eV/Å2
 
         # If the energy is constant, avoid numerical noise in polyfit by setting slope to zero.
-        if np.ptp(self.energy) > 1e-12:
+        if len(self.nevents) > 1 and np.ptp(self.nevents) == 0:
+            self.energyslope = np.nan
+        elif np.ptp(self.energy) > 1e-12:
             self.energyslope = abs(np.polyfit(self.nevents, self.energy, 1)[0])  # in eV/Å²/step
         else:
             self.energyslope = 0.0
@@ -157,21 +161,29 @@ class KMCOutput:
                 f"{self.n_surf_species} surface and {self.n_gas_species} gas species, "
                 f"found {len(header)} header and {data_specnum.shape[1]} data columns."
             )
+        insufficient_time = len(self.time) < 2 or np.ptp(self.time) == 0
+        if insufficient_time and self.n_gas_species:
+            warnings.warn(
+                f"{self.job_path}: at least two distinct simulation times are required. "
+                "Setting TOFs and total production to NaN. Consider a wider analysis range.",
+                RuntimeWarning, stacklevel=2
+            )
+
         for i in range(gas_start, expected_columns):
             gas_spec = header[i]
-            self.production[gas_spec] = data_specnum[:, i]
-            self.total_production[gas_spec] = data_specnum[-1, i] - data_specnum[0, i]
-
             gas_data = data_specnum[:, i]
-            # Check if production is constant using the peak-to-peak difference.
-            if len(gas_data) > 1 and np.ptp(gas_data) > 1e-18:
-                slope = np.polyfit(data_specnum[:, 2], gas_data, 1)[0]
-                # Force slope to zero if it is within a small tolerance.
-                if np.isclose(slope, 0, atol=1e-18):
-                    slope = 0.0
-                self.tof[gas_spec] = slope / self.area
-            else:
+            self.production[gas_spec] = gas_data
+            if insufficient_time:
+                self.total_production[gas_spec] = np.nan
+                self.tof[gas_spec] = np.nan
+                continue
+
+            self.total_production[gas_spec] = gas_data[-1] - gas_data[0]
+            if np.ptp(gas_data) == 0:
                 self.tof[gas_spec] = 0.0
+            else:
+                slope = np.polyfit(self.time, gas_data, 1)[0]
+                self.tof[gas_spec] = slope / self.area
 
         # Compute coverages (per total number of sites)
         dent_sites_map = get_dentate_types(job_path=self.job_path)
@@ -254,13 +266,12 @@ class KMCOutput:
             # If the catalyst is poisoned, it could be that the last ∆t is very high and the time window only
             # contains one row. In that case, do not compute the average
             return float(array[0])
-        else:
-            if weights is None:
-                return np.average(array)
-            elif weights == 'time':
-                return np.average(array[1:], weights=np.diff(self.time))
-            elif weights == 'nevents':
-                return np.average(array[1:], weights=np.diff(self.nevents))
+        if weights is None:
+            return np.average(array)
+        intervals = np.diff(self.time if weights == 'time' else self.nevents)
+        if intervals.sum() == 0:
+            return np.nan
+        return np.average(array[1:], weights=intervals)
 
     @enforce_types
     def get_selectivity(self, main_product: str, side_products: list):
@@ -310,7 +321,6 @@ def get_dentate_types(job_path: str = None, **kwargs):
     dict
         A dictionary mapping each surface species name to a list of site types indexed by dentate number (1-based).
     """
-    import warnings
     # backward compatibility for 'path'
     if job_path is None:
         job_path = kwargs.pop('path', None)

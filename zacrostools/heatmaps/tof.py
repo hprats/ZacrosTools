@@ -155,6 +155,9 @@ def plot_tof(
                     else:
                         z_axis[j, i] = df.loc[folder_name, "tof"]
 
+    if not np.isfinite(z_axis).any():
+        raise PlotError("No valid rates to plot. Check the analysis range and production thresholds.")
+
     x_axis, y_axis = np.meshgrid(x_list, y_list)
 
     # Create a contourf plot using logarithmic normalization
