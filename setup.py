@@ -21,7 +21,7 @@ setup(
     author='Hector Prats',
     author_email='hpratsgarcia@gmail.com',
     keywords=['python', 'chemistry', 'KMC', 'ZACROS'],
-    install_requires=['pandas', 'scipy'],
+    install_requires=['numpy', 'pandas', 'scipy', 'matplotlib'],
     extras_require={
         'dev': ['pytest', 'pytest-cov', 'codecov'],
     }

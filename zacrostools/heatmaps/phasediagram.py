@@ -226,7 +226,8 @@ def plot_phasediagram(
         if site_type == 'StTp1':
             title_label = "phase diagram"
         else:
-            title_label = f"phase diagram ${site_type.replace('_', r'\_')}$"
+            escaped_site_type = site_type.replace('_', r'\_')
+            title_label = f"phase diagram ${escaped_site_type}$"
 
         ax.set_title(
             label=title_label,
