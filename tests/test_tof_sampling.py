@@ -83,3 +83,29 @@ def test_no_warning_without_gases(job):
         warnings.simplefilter('error', RuntimeWarning)
         result = KMCOutput(str(job))
     assert result.tof == result.total_production == result.production == {}
+
+
+@pytest.mark.parametrize('weights, expected', [
+    ('time', 90.), ('nevents', 50.), (None, 40.)])
+def test_residence_time_weighting(job, weights, expected):
+    # Occupied during [1, 10) and [11, 20), i.e. 18 of 20 seconds.
+    (job / 'specnum_output.txt').write_text(
+        'Entry Nevents Time Temperature Energy X* A B\n'
+        '1 0 0 500 0 0 0 0\n'
+        '2 1 1 500 -100 100 0 0\n'
+        '3 2 10 500 0 0 0 0\n'
+        '4 3 11 500 -100 100 0 0\n'
+        '5 4 20 500 0 0 0 0\n')
+    result = KMCOutput(str(job), weights=weights)
+    assert result.av_coverage['X*'] == pytest.approx(expected)
+    assert result.av_coverage_per_site_type['StTp1']['X*'] == pytest.approx(expected)
+    assert result.av_energy == pytest.approx(-expected / 100)
+
+
+def test_event_weights_use_interval_end(job):
+    (job / 'specnum_output.txt').write_text(
+        'Entry Nevents Time Temperature Energy X* A B\n'
+        '1 0 0 500 0 0 0 0\n'
+        '2 1 1 500 -1 1 0 0\n'
+        '3 4 2 500 -2 2 0 0\n')
+    assert KMCOutput(str(job), weights='nevents').av_coverage['X*'] == pytest.approx(1.75)

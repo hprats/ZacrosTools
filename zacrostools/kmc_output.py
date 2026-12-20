@@ -93,7 +93,8 @@ class KMCOutput:
             - `'nevents'`: The percentages in `analysis_range` refer to segments of the total number of simulated events.
             Default is `'time'`.
         weights : str, optional
-            Weights for calculating weighted averages. Possible values are `'time'`, `'nevents'`, or `None`.
+            Use 'time' for interval-start values, 'nevents' for interval-end values,
+            or None for the arithmetic mean of recorded observations.
             If `None`, all weights are set to 1. Default value is `None`.
         """
         # Support backward compatibility: if job_path is not provided, check for 'path'
@@ -252,6 +253,10 @@ class KMCOutput:
         """
         Calculate the average of an array with optional weighting.
 
+        Time weighting holds each recorded state until the next observation.
+        This gives the residence-time average when every event is recorded
+        and approximates it when intermediate states are unavailable.
+
         Parameters
         ----------
         array : np.ndarray
@@ -259,8 +264,8 @@ class KMCOutput:
         weights : str or None
             The weights to apply when calculating the average. Possible values are:
             - `None`: No weighting; all weights are set to 1.
-            - `'time'`: Weights based on the differences in simulated time.
-            - `'nevents'`: Weights based on the differences in the number of events.
+            - `'time'`: Weight each interval-start value by elapsed simulation time.
+            - `'nevents'`: Weight each interval-end value by the number of events.
 
         Returns
         -------
@@ -276,10 +281,15 @@ class KMCOutput:
             return float(array[0])
         if weights is None:
             return np.average(array)
-        intervals = np.diff(self.time if weights == 'time' else self.nevents)
+        if weights == 'time':
+            intervals = np.diff(self.time)
+            values = array[:-1]
+        else:
+            intervals = np.diff(self.nevents)
+            values = array[1:]
         if intervals.sum() == 0:
             return np.nan
-        return np.average(array[1:], weights=intervals)
+        return np.average(values, weights=intervals)
 
     @enforce_types
     def get_selectivity(self, main_product: str, side_products: list):
