@@ -149,7 +149,7 @@ def plot_coverage(
     x_axis, y_axis = np.meshgrid(x_list, y_list)
 
     # Create a contourf plot using logarithmic normalization
-    cp = ax.contourf(x_axis, y_axis, z_axis, levels=levels, cmap=cmap,
+    cp = ax.contourf(x_axis, y_axis, np.ma.masked_invalid(z_axis), levels=levels, cmap=cmap,
                      vmin=min(levels), vmax=max(levels))
 
     if show_colorbar:

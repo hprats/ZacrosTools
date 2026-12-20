@@ -202,7 +202,8 @@ def plot_phasediagram(
             else:
                 folder_name = matching_indices[0]
                 # Only assign the dominant species if total coverage meets the threshold
-                if df.loc[folder_name, "coverage"] >= min_coverage:
+                if (pd.notna(df.loc[folder_name, "dominant_ads"])
+                        and df.loc[folder_name, "coverage"] >= min_coverage):
                     z_axis[j, i] = surf_spec_values[df.loc[folder_name, "dominant_ads"]]
 
     x_axis, y_axis = np.meshgrid(x_list, y_list)

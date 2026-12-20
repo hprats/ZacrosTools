@@ -2,6 +2,7 @@ import os
 import warnings
 import numpy as np
 from typing import Union
+from zacrostools._occupancy import binding_patterns
 from zacrostools.simulation_input import parse_simulation_input_file
 from zacrostools.general_output import parse_general_output_file
 from zacrostools.specnum_output import parse_specnum_output_file
@@ -21,6 +22,9 @@ class KMCOutput:
         Average coverage of surface species (in %). Example: `KMCOutput.av_coverage['CO']`.
     av_coverage_per_site_type : Dict[str, Dict[str, float]]
         Average coverage of surface species per site type (in %).
+    ambiguous_site_types : dict
+        Site types with unresolved multiplicity for each ambiguous species.
+        Positive populations give NaN for these site-specific coverages.
     av_energy : float
         Average lattice energy (in eV·Å⁻²).
     av_total_coverage : float
@@ -35,7 +39,7 @@ class KMCOutput:
         Final elapsed cpu time (in seconds).
     dominant_ads : str
         Most dominant surface species, used for plotting kinetic phase diagrams.
-    dominant_ads_per_site_type : Dict[str, str]
+    dominant_ads_per_site_type : Dict[str, str or None]
         Most dominant surface species per site type, used for plotting kinetic phase diagrams.
     energy : np.ndarray
         Lattice energy (in eV·Å⁻²).
@@ -194,60 +198,99 @@ class KMCOutput:
                 slope = np.polyfit(self.time, gas_data, 1)[0]
                 self.tof[gas_spec] = slope / self.area
 
-        # Compute coverages (per total number of sites)
-        dent_sites_map = get_dentate_types(job_path=self.job_path)
-        self.coverage = {}
-        self.av_coverage = {}
-        for i in range(5, 5 + self.n_surf_species):
-            surf_spec = header[i]
-            dent_sites = dent_sites_map[surf_spec]
-            total_dentates = len(dent_sites)
-            # total occupied sites = #molecules * #dentates per molecule
-            self.coverage[surf_spec] = data_specnum[:, i] * total_dentates / self.n_sites * 100
-            self.av_coverage[surf_spec] = self.get_average(
-                array=self.coverage[surf_spec], weights=weights
-            )
-        self.total_coverage = sum(self.coverage.values())
-        self.av_total_coverage = min(sum(self.av_coverage.values()), 100)
-        self.dominant_ads = max(self.av_coverage, key=self.av_coverage.get)
+        self._calculate_coverages(data_specnum[:, 5:gas_start], header[5:gas_start], weights)
 
-        # Compute partial coverages (per total number of sites of each site_type)
+    def _check_capacity(self, occupied, capacity, label):
+        invalid = np.flatnonzero(occupied > capacity)
+        if invalid.size:
+            i = invalid[0]
+            raise KMCOutputError(
+                f"{self.job_path}: at t={self.time[i]:.9g} s, {label} requires at least "
+                f"{occupied[i]:.0f} occupied sites but only {capacity} are available."
+            )
+
+    def _average_coverage(self, values, weights):
+        average = self.get_average(values, weights)
+        # Counts were validated before averaging. A weighted sum can still
+        # overshoot the upper bound by a few floating-point units.
+        if 100 < average <= 100 + 1e-10:
+            return 100.0
+        return average
+
+    def _calculate_coverages(self, counts, names, weights):
+        denticity = dict(zip(self.surf_specs_names, self.surf_specs_dent))
+        if any(d < 1 or d != int(d) for d in denticity.values()):
+            raise KMCOutputError(f"{self.job_path}: expected positive integer denticities.")
+        if self.n_sites <= 0 or any(n <= 0 for n in self.site_types.values()):
+            raise KMCOutputError(f"{self.job_path}: expected positive site capacities.")
+        if set(names) != set(denticity) or len(names) != len(denticity):
+            raise KMCOutputError(f"{self.job_path}: surface species do not match simulation_input.dat.")
+        patterns = binding_patterns(self.job_path, denticity) if len(self.site_types) > 1 else {}
+        self.ambiguous_site_types = {}
+        self.coverage, self.av_coverage = {}, {}
         self.coverage_per_site_type = {st: {} for st in self.site_types}
         self.av_coverage_per_site_type = {st: {} for st in self.site_types}
-        for i in range(5, 5 + self.n_surf_species):
-            surf_spec = header[i]
-            dent_sites = dent_sites_map[surf_spec]
-            for site_type, n_sites_type in self.site_types.items():
-                # number of dentates of this species on this site_type
-                n_dents_on_type = dent_sites.count(site_type)
-                self.coverage_per_site_type[site_type][surf_spec] = (
-                    data_specnum[:, i] * n_dents_on_type / n_sites_type * 100
-                )
-                self.av_coverage_per_site_type[site_type][surf_spec] = self.get_average(
-                    array=self.coverage_per_site_type[site_type][surf_spec],
-                    weights=weights
-                )
-
         self.total_coverage_per_site_type = {}
         self.av_total_coverage_per_site_type = {}
         self.dominant_ads_per_site_type = {}
-        for site_type, cov_dict in self.av_coverage_per_site_type.items():
-            if cov_dict:
-                self.total_coverage_per_site_type[site_type] = sum(
-                    self.coverage_per_site_type[site_type].values()
-                )
-                self.av_total_coverage_per_site_type[site_type] = min(
-                    sum(cov_dict.values()), 100
-                )
-                self.dominant_ads_per_site_type[site_type] = max(
-                    cov_dict, key=cov_dict.get
-                )
-            else:
-                # no adsorption on this site_type
-                self.total_coverage_per_site_type[site_type] = np.zeros_like(self.time)
-                self.av_total_coverage_per_site_type[site_type] = 0.0
-                self.dominant_ads_per_site_type[site_type] = None
+        occupied = np.zeros_like(self.time)
+        minimum = {st: np.zeros_like(self.time) for st in self.site_types}
+        unknown = {st: np.zeros(self.time.size, dtype=bool) for st in self.site_types}
 
+        for spec, population in zip(names, counts.T):
+            bad = np.flatnonzero(~np.isfinite(population) | (population < 0)
+                                 | (population != np.floor(population)))
+            if bad.size:
+                i = bad[0]
+                raise KMCOutputError(f"{self.job_path}: invalid population {population[i]} "
+                                     f"for {spec} at t={self.time[i]:.9g} s.")
+            n = population * denticity[spec]
+            occupied += n
+            self.coverage[spec] = 100 * n / self.n_sites
+            self.av_coverage[spec] = self._average_coverage(self.coverage[spec], weights)
+            choices = patterns.get(spec, [])
+            unresolved = any(site not in self.site_types for mode in choices for site in mode)
+            ambiguous = []
+            for st, capacity in self.site_types.items():
+                if len(self.site_types) == 1:
+                    multiplicities = {denticity[spec]}
+                elif unresolved:
+                    # An unrestricted or unresolved pattern may use any type.
+                    multiplicities = {0, denticity[spec]}
+                else:
+                    multiplicities = {mode.count(st) for mode in choices}
+                required = population * min(multiplicities)
+                minimum[st] += required
+                values = 100 * required / capacity
+                if len(multiplicities) > 1:
+                    ambiguous.append(st)
+                    values[population > 0] = np.nan
+                    unknown[st] |= population > 0
+                self.coverage_per_site_type[st][spec] = values
+                self.av_coverage_per_site_type[st][spec] = self._average_coverage(values, weights)
+            if ambiguous:
+                self.ambiguous_site_types[spec] = ambiguous
+                warnings.warn(
+                    f"{self.job_path}: ambiguous site occupancy for {spec} on {ambiguous}. "
+                    "Positive populations give NaN for unresolved site coverages. "
+                    "Overall coverage is available. Consider separate species per binding mode.",
+                    UserWarning, stacklevel=3)
+
+        self._check_capacity(occupied, self.n_sites, 'the lattice')
+        self.total_coverage = 100 * occupied / self.n_sites
+        self.av_total_coverage = self._average_coverage(self.total_coverage, weights)
+        self.dominant_ads = max(self.av_coverage, key=self.av_coverage.get, default=None)
+        for st, capacity in self.site_types.items():
+            self._check_capacity(minimum[st], capacity, f"site type {st}")
+            total = 100 * minimum[st] / capacity
+            total[unknown[st]] = np.nan
+            self.total_coverage_per_site_type[st] = total
+            average = self._average_coverage(total, weights)
+            self.av_total_coverage_per_site_type[st] = average
+            averages = self.av_coverage_per_site_type[st]
+            self.dominant_ads_per_site_type[st] = (
+                max(averages, key=averages.get, default=None) if np.isfinite(average) else None
+            )
 
     def get_average(self, array, weights):
         """
@@ -289,6 +332,10 @@ class KMCOutput:
             values = array[1:]
         if intervals.sum() == 0:
             return np.nan
+        # A missing value at a zero-weight observation contributes nothing.
+        if np.isnan(values).any():
+            keep = intervals != 0
+            return np.average(np.asarray(values)[keep], weights=intervals[keep])
         return np.average(values, weights=intervals)
 
     @enforce_types
@@ -355,127 +402,14 @@ def get_dentate_types(job_path: str = None, **kwargs):
     if check_default_lattice(job_path=job_path):
         return {spec: ['StTp1'] * species_dentates[spec] for spec in surf_specs}
 
-    # container for global species->dentate mapping
-    species_mapping = {}  # species -> {dentate_index: site_type}
-
-    # read energetics_input.dat
-    with open(os.path.join(job_path, 'energetics_input.dat'), 'r') as f:
-        lines = f.readlines()
-
-    i = 0
-    n = len(lines)
-    while i < n:
-        line = lines[i].strip()
-        if line.startswith('cluster'):
-            # record cluster identifier for messages
-            parts = line.split(maxsplit=1)
-            cluster_id = parts[1] if len(parts) > 1 else ''
-
-            # reset block data
-            sites_count = None
-            state_entries = []
-            site_types = []
-            i += 1
-            # parse cluster block
-            while i < n and not lines[i].strip().startswith('end_cluster'):
-                text = lines[i].strip()
-                if text.startswith('sites'):
-                    toks = text.split()
-                    if len(toks) >= 2 and toks[1].isdigit():
-                        sites_count = int(toks[1])
-                if text.startswith('lattice_state'):
-                    i += 1
-                    count = 0
-                    while i < n and count < (sites_count or float('inf')):
-                        row = lines[i].strip()
-                        if not row or row.startswith('#'):
-                            i += 1
-                            continue
-                        key = row.split()[0]
-                        if key in ('site_types', 'graph_multiplicity', 'cluster_eng', 'neighboring', 'angles'):
-                            break
-                        parts = row.split()
-                        if parts and parts[0] == '&':
-                            state_entries.append(None)
-                        elif len(parts) >= 3 and parts[0].isdigit() and parts[2].isdigit():
-                            spec = parts[1]
-                            dent = int(parts[2])
-                            state_entries.append((spec, dent))
-                        i += 1
-                        count += 1
-                    continue
-                if text.startswith('site_types'):
-                    toks = text.split()
-                    site_types = toks[1:]
-                i += 1
-            # reached end_cluster
-            if sites_count is None:
-                raise EnergeticsModelError(f"Missing 'sites' declaration in cluster '{cluster_id}'.")
-            if len(site_types) != sites_count:
-                raise EnergeticsModelError(
-                    f"Cluster '{cluster_id}' declares {sites_count} sites but site_types has {len(site_types)} entries: {site_types}")
-            if len(state_entries) != sites_count:
-                raise EnergeticsModelError(
-                    f"Cluster '{cluster_id}' declares {sites_count} sites but lattice_state provided {len(state_entries)} entries.")
-
-            # build per-cluster mapping: species -> {dentate: site_type}
-            cluster_map = {}
-            for idx in range(sites_count):
-                entry = state_entries[idx]
-                stype = site_types[idx]
-                if entry is None:
-                    continue
-                spec, dent = entry
-                exp = species_dentates.get(spec)
-                if exp is None:
-                    raise EnergeticsModelError(
-                        f"Species '{spec}' in cluster '{cluster_id}' not declared in simulation_input.dat.")
-                if dent < 1 or dent > exp:
-                    raise EnergeticsModelError(
-                        f"Dentate index {dent} out of range for species '{spec}' in cluster '{cluster_id}' (expected 1..{exp}).")
-                cluster_map.setdefault(spec, {})[dent] = stype
-            # ensure full dentate coverage per species
-            for spec, dent_dict in cluster_map.items():
-                if len(dent_dict) != species_dentates[spec]:
-                    raise EnergeticsModelError(
-                        f"Species '{spec}' in cluster '{cluster_id}' has {species_dentates[spec]} dentates but got {len(dent_dict)} entries.")
-            # merge into global mapping with order-flexible consistency
-            for spec, dent_dict in cluster_map.items():
-                if spec not in species_mapping:
-                    species_mapping[spec] = dent_dict.copy()
-                else:
-                    existing_dict = species_mapping[spec]
-                    if existing_dict != dent_dict:
-                        # build ordered lists
-                        existing_list = [existing_dict[d] for d in sorted(existing_dict)]
-                        new_list = [dent_dict[d] for d in sorted(dent_dict)]
-                        # same multiset? then warn and keep existing order
-                        if sorted(existing_list) == sorted(new_list):
-                            warnings.warn(
-                                f"In cluster '{cluster_id}', dentates for species '{spec}' appear in {new_list} "
-                                f"instead of {existing_list}; keeping original order.")
-                        else:
-                            raise EnergeticsModelError(
-                                f"Inconsistent site types for species '{spec}' in cluster '{cluster_id}': "
-                                f"{existing_list} vs {new_list}")
-            i += 1  # skip end_cluster
-        else:
-            i += 1
-
-    # finalize result
+    # Preserve the original list format for callers requiring a unique mapping.
     result = {}
-    for spec in surf_specs:
-        if spec not in species_mapping:
+    for spec, modes in binding_patterns(job_path, species_dentates).items():
+        if any(None in mode for mode in modes) or len({tuple(sorted(m)) for m in modes}) > 1:
             raise EnergeticsModelError(
-                f"Species '{spec}' declared in simulation_input.dat but not found in energetics_input.dat.")
-        dent_dict = species_mapping[spec]
-        cnt = species_dentates[spec]
-        sites = [None] * cnt
-        for dent, stype in dent_dict.items():
-            sites[dent - 1] = stype
-        result[spec] = sites
+                f"No unique site mapping for {spec}. Use KMCOutput.ambiguous_site_types.")
+        result[spec] = list(modes[0])
     return result
-
 
 
 def check_default_lattice(job_path: str = None, **kwargs):
