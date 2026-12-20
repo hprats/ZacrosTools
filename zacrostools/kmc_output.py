@@ -149,7 +149,15 @@ class KMCOutput:
         self.production = {}  # in molecules
         self.total_production = {}  # useful when calculating selectivity (i.e., set min_total_production)
         self.tof = {}  # in molecules·s⁻¹·Å⁻²
-        for i in range(5 + self.n_surf_species, len(header)):
+        gas_start = 5 + self.n_surf_species
+        expected_columns = gas_start + self.n_gas_species
+        if len(header) != expected_columns or data_specnum.shape[1] != expected_columns:
+            raise KMCOutputError(
+                f"Expected {expected_columns} specnum columns for "
+                f"{self.n_surf_species} surface and {self.n_gas_species} gas species, "
+                f"found {len(header)} header and {data_specnum.shape[1]} data columns."
+            )
+        for i in range(gas_start, expected_columns):
             gas_spec = header[i]
             self.production[gas_spec] = data_specnum[:, i]
             self.total_production[gas_spec] = data_specnum[-1, i] - data_specnum[0, i]

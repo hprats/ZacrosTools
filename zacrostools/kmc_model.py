@@ -1,3 +1,5 @@
+from math import isfinite
+from numbers import Real
 from random import randint
 from typing import Union, Optional
 from pathlib import Path
@@ -17,8 +19,8 @@ class KMCModel:
 
     Parameters
     ----------
-    gas_model : GasModel
-        An instance containing information about the gas molecules.
+    gas_model : GasModel or None
+        Pass None for a mechanism without gas species.
     reaction_model : ReactionModel
         An instance containing information about the reaction model.
     energetics_model : EnergeticsModel
@@ -29,12 +31,12 @@ class KMCModel:
 
     @enforce_types
     def __init__(self,
-                 gas_model: GasModel,
+                 gas_model: Optional[GasModel],
                  reaction_model: ReactionModel,
                  energetics_model: EnergeticsModel,
                  lattice_model: LatticeModel):
         self.job_dir: Optional[Path] = None
-        self.gas_model = gas_model
+        self.gas_model = GasModel.from_dict({}) if gas_model is None else gas_model
         self.reaction_model = reaction_model
         self.energetics_model = energetics_model
         self.lattice_model = lattice_model
@@ -60,11 +62,49 @@ class KMCModel:
             if 'site_types' not in self.energetics_model.df.columns:
                 raise KMCModelError("'site_types' are missing in the energetic model.")
 
+    def _validate_reaction_gases(self):
+        """Check both sides, including fixed-rate steps with zero net gas change."""
+        names = set(self.gas_model.df.index)
+        for step, row in self.reaction_model.df.iterrows():
+            for field in ('molecule_is', 'molecule_fs', 'molecule'):
+                for gas in self.reaction_model._parse_gas_species(row.get(field)):
+                    if gas not in names:
+                        raise KMCModelError(f"Step '{step}' references undeclared gas '{gas}'.")
+
+    def _gas_conditions(self, pressure):
+        """Return total pressure and fractions in GasModel order."""
+        names = list(self.gas_model.df.index)
+        pressure = {} if pressure is None else pressure
+        unknown = set(pressure).difference(names)
+        if unknown:
+            raise KMCModelError(f"Unknown gas species in pressure: {unknown}")
+
+        values = []
+        for name in names:
+            value = pressure.get(name, 0.0)
+            if (isinstance(value, bool) or not isinstance(value, Real)
+                    or not isfinite(value) or value < 0):
+                raise KMCModelError(f"Invalid partial pressure for '{name}': {value!r}")
+            values.append(float(value))
+
+        if not names:
+            return 0.0, []
+        if not pressure:
+            raise KMCModelError("Specify a partial pressure for at least one gas (0.0 for vacuum).")
+        total = sum(values)
+        if not isfinite(total):
+            raise KMCModelError("Total pressure must be finite.")
+        if total == 0.0:
+            # Vacuum has no defined composition. Normalized placeholders keep
+            # every partial pressure P * y_i exactly zero without dividing by P.
+            return 0.0, [1.0 / len(names)] * len(names)
+        return total, [value / total for value in values]
+
     @enforce_types
     def create_job_dir(self,
                        job_path: str,
                        temperature: Union[float, int],
-                       pressure: dict,
+                       pressure: Optional[dict] = None,
                        reporting_scheme: Optional[dict] = None,
                        stopping_criteria: Optional[dict] = None,
                        manual_scaling: Optional[dict] = None,
@@ -87,8 +127,11 @@ class KMCModel:
             The path for the job directory where input files will be written.
         temperature : float or int
             Reaction temperature (in K).
-        pressure : dict
-            Partial pressures of all gas species (in bar), e.g., {'CO': 1.0, 'O2': 0.001}.
+        pressure : dict, optional
+            Partial pressures in bar. Omitted species default to zero. For
+            vacuum, pass e.g. {'CO': 0.0}. At zero total pressure the writer
+            uses equal placeholder fractions. Only gas-free models can omit
+            the dictionary entirely or pass an empty dictionary.
         reporting_scheme : dict, optional
             Reporting scheme in Zacros format. Must contain the following keys:
             'snapshots', 'process_statistics', and 'species_numbers'.
@@ -161,6 +204,8 @@ class KMCModel:
 
         additional_keywords = additional_keywords or []
 
+        self._validate_reaction_gases()
+        self._gas_conditions(pressure)  # Validate before creating any files.
         self.job_dir = Path(job_path)
         if not self.job_dir.exists():
             self.job_dir.mkdir(parents=True, exist_ok=True)
@@ -394,6 +439,7 @@ class KMCModel:
         Writes the simulation_input.dat file.
         """
         gas_specs_names = list(self.gas_model.df.index)
+        p_tot, gas_molar_frac_list = self._gas_conditions(pressure)
         surf_specs = self.get_surf_specs()
         write_header(f"{self.job_dir}/simulation_input.dat")
         try:
@@ -408,34 +454,25 @@ class KMCModel:
                 infile.write('temperature\t'.expandtabs(26) + str(float(temperature)) + '\n')
 
                 # Write total pressure
-                p_tot = sum(pressure.values())
                 infile.write('pressure\t'.expandtabs(26) + str(float(p_tot)) + '\n')
 
                 # Write number of gas species and their names
                 infile.write('n_gas_species\t'.expandtabs(26) + str(len(gas_specs_names)) + '\n')
-                infile.write('gas_specs_names\t'.expandtabs(26) + " ".join(str(x) for x in gas_specs_names) + '\n')
+                if gas_specs_names:
+                    infile.write('gas_specs_names\t'.expandtabs(26) + " ".join(str(x) for x in gas_specs_names) + '\n')
 
-                # Write gas energies and molecular weights
-                tags_dict = ['gas_energy', 'gas_molec_weight']
-                tags_zacros = ['gas_energies', 'gas_molec_weights']
-                for tag1, tag2 in zip(tags_dict, tags_zacros):
-                    tag_list = [self.gas_model.df.loc[x, tag1] for x in gas_specs_names]
-                    if tag1 == 'gas_energy':
-                        formatted_tag_list = [f'{x:.{sig_figs_energies}f}' for x in tag_list]
-                        infile.write(f'{tag2}\t'.expandtabs(26) + " ".join(formatted_tag_list) + '\n')
-                    else:
-                        infile.write(f'{tag2}\t'.expandtabs(26) + " ".join(str(x) for x in tag_list) + '\n')
+                    # Write gas energies and molecular weights
+                    tags_dict = ['gas_energy', 'gas_molec_weight']
+                    tags_zacros = ['gas_energies', 'gas_molec_weights']
+                    for tag1, tag2 in zip(tags_dict, tags_zacros):
+                        tag_list = [self.gas_model.df.loc[x, tag1] for x in gas_specs_names]
+                        if tag1 == 'gas_energy':
+                            formatted_tag_list = [f'{x:.{sig_figs_energies}f}' for x in tag_list]
+                            infile.write(f'{tag2}\t'.expandtabs(26) + " ".join(formatted_tag_list) + '\n')
+                        else:
+                            infile.write(f'{tag2}\t'.expandtabs(26) + " ".join(str(x) for x in tag_list) + '\n')
 
-                # Write gas molar fractions
-                try:
-                    gas_molar_frac_list = [pressure[x] / p_tot for x in gas_specs_names]
-                except KeyError as ke:
-                    print(f"Key not found in 'pressure' dictionary: {ke}")
-                    print(f"When calling KMCModel.create_job_dir(), 'pressure' dictionary must contain the names of all "
-                          f"gas species ")
-                    gas_molar_frac_list = [0.0 for _ in gas_specs_names]  # Assign zero fractions for missing species
-
-                infile.write(f'gas_molar_fracs\t'.expandtabs(26) + " ".join(str(x) for x in gas_molar_frac_list) + '\n')
+                    infile.write(f'gas_molar_fracs\t'.expandtabs(26) + " ".join(str(x) for x in gas_molar_frac_list) + '\n')
 
                 # Write number of surface species and their names and dentates
                 infile.write('n_surf_species\t'.expandtabs(26) + str(len(surf_specs)) + '\n')

@@ -77,7 +77,9 @@ class GasModel:
 
     @classmethod
     def from_dict(cls, species_dict: dict):
-        """Create a GasModel instance from a dictionary."""
+        """Create a gas model. An empty dictionary defines a gas-free model."""
+        if isinstance(species_dict, dict) and not species_dict:
+            return cls(gas_data=pd.DataFrame(columns=sorted(cls.REQUIRED_COLUMNS)))
         try:
             df = pd.DataFrame.from_dict(species_dict, orient='index')
 

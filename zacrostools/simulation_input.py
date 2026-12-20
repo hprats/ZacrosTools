@@ -147,6 +147,14 @@ def parse_simulation_input_file(input_file: Union[str, Path]) -> Dict[str, Any]:
             stopping_criteria[current_keyword] = process_values(current_keyword, current_values)
         else:
             data[current_keyword] = process_values(current_keyword, current_values)
+    # Gas-free inputs may omit the arrays or leave their keywords empty.
+    if data.get('n_gas_species') == 0:
+        data.setdefault('pressure', 0.0)
+        for key in ('gas_specs_names', 'gas_energies', 'gas_molec_weights', 'gas_molar_fracs'):
+            if key in data and data[key] is not True and data[key] != []:
+                raise ValueError(f"{key} must be empty when n_gas_species is zero.")
+            data[key] = []
+
     # Add reporting_scheme and stopping_criteria to data
     data['reporting_scheme'] = reporting_scheme
     data['stopping_criteria'] = stopping_criteria
