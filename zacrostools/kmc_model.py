@@ -375,7 +375,6 @@ class KMCModel:
                     'min_separation',
                     'max_separation',
                     'tol_part_equil_ratio',
-                    'upscaling_factor',
                     'upscaling_limit',
                     'downscaling_limit',
                     'min_noccur'

@@ -1,6 +1,8 @@
 import os
 import filecmp
 import difflib
+import pytest
+from zacrostools.custom_exceptions import KMCModelError
 from zacrostools.kmc_model import KMCModel
 from zacrostools.gas_model import GasModel
 from zacrostools.energetics_model import EnergeticsModel
@@ -107,11 +109,20 @@ def test_write_input_files(job_dir):
         'min_separation': 50.0,
         'max_separation': 100.0,
         'tol_part_equil_ratio': 0.05,
-        'upscaling_factor': 5.0,
         'upscaling_limit': 100.0,
         'downscaling_limit': 2.0,
         'min_noccur': 10
     }
+
+    # Preliminary Prats2024 builds accepted a separate recovery factor.
+    with pytest.raises(KMCModelError, match='upscaling_factor'):
+        kmc_model.create_job_dir(
+            job_path=str(job_dir), temperature=1000, pressure=pressure,
+            stiffness_scaling_algorithm='prats2024',
+            stiffness_scalable_steps=stiffness_scalable_steps,
+            stiffness_scaling_tags={**auto_scaling_tags, 'upscaling_factor': 5.0}
+        )
+    assert not job_dir.exists()
 
     # Pass the subdirectory as job_path (converted to string)
     kmc_model.create_job_dir(

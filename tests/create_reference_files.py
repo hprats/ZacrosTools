@@ -68,7 +68,6 @@ auto_scaling_tags = {'check_every': 500000,
                      'min_separation': 50.0,
                      'max_separation': 100.0,
                      'tol_part_equil_ratio': 0.05,
-                     'upscaling_factor': 5.0,
                      'upscaling_limit': 100.0,
                      'downscaling_limit': 2.0,
                      'min_noccur': 10}

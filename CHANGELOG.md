@@ -5,6 +5,7 @@ All notable changes to this project are documented in this file.
 ### Unreleased
 
 #### Fixed
+- Reject the preliminary Prats2024 keyword `upscaling_factor` in new stiffness-scaling settings. Keep `upscaling_limit` and continue reading historical outputs.
 - Validate surface populations and occupied-site counts at each observation instead of clipping average coverages. Site-specific results that cannot be inferred from species counts now return NaN (None for dominant species). See `KMCOutput.ambiguous_site_types`. Overall coverages use the declared denticities.
 - With `weights='time'`, average coverages and lattice energies now use the state at the start of each recorded interval. Earlier versions used the end state. Results may change, especially for uneven sampling. With sparse output the residence-time average remains an estimate. Event-weighted and unweighted averages are unchanged.
 
