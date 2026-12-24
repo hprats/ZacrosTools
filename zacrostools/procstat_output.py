@@ -213,10 +213,13 @@ def parse_procstat_output_file(procstat_output_path: Union[str, Path],
     general_output_path = output_file.parent / "general_output.txt"
     try:
         general_data = parse_general_output_file(general_output_path)
-        area = general_data.get('area', 1.0)  # Default to 1.0 if not found
+        area = general_data.get('area')
     except Exception as e:
         raise ValueError(f"Error parsing 'general_output.txt': {e}")
 
+
+    if area is None or not np.isfinite(area) or area <= 0:
+        raise KMCOutputError(f"Expected a finite positive lattice surface area in '{general_output_path}'.")
 
     return df, float(delta_time), int(delta_events), float(area)
 
@@ -430,7 +433,7 @@ def plot_event_frequency(
     ]
 
     # Add the min_eventfreq line to the legend if it was plotted,
-    if np.isfinite(min_eventfreq) and min_eventfreq > 0:
+    if show_minimum and np.isfinite(min_eventfreq) and min_eventfreq > 0:
         legend_handles.append(Line2D([0], [0], color='black', linestyle='-', lw=2, label='Min. event frequency'))
         legend_labels = ['Forward', 'Reverse', 'Net (+)', 'Net (-)', 'Min. event frequency']
     else:
@@ -473,6 +476,8 @@ def validate_grouping(grouping, df_counts_filtered):
         warnings.warn(
             f"The following steps specified in grouping are not present in df_counts_filtered and will be ignored: {', '.join(missing_steps)}")
         # Remove missing steps from grouping
+        # Filtering one plot must not change groups supplied to subsequent plots.
+        grouping = grouping.copy()
         for group in grouping:
             original_length = len(grouping[group])
             grouping[group] = [step for step in grouping[group] if step in df_steps_set]
