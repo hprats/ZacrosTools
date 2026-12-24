@@ -1,3 +1,10 @@
+import re
+import warnings
+
+from packaging.version import InvalidVersion, Version
+from zacrostools.custom_exceptions import KMCOutputError
+from zacrostools.zacros_versions import get_zacros_capabilities, lattice_labels
+
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -104,7 +111,7 @@ def parse_general_output_file(
                 if "ZACROS" in parts:
                     idx = parts.index("ZACROS")
                     if idx + 1 < len(parts):
-                        version = parts[idx + 1]
+                        version = parts[idx + 1].strip('|,')
                         break
         return version
 
@@ -192,11 +199,13 @@ def parse_general_output_file(
                     if len(parts) == 2:
                         data_block['surf_specs_dent'] = [int(x) for x in parts[1].split()]
 
-                elif line_stripped.startswith("Keyword enable_stiffness_scaling (prats2024) parsed."):
+                elif line_stripped.lower().startswith("keyword enable_stiffness_scaling (prats2024) parsed."):
                     data_block['enable_stiffness_scaling'] = True
                     data_block['stiffness_scaling_algorithm'] = 'prats2024'
 
-                elif line_stripped.startswith("Keyword enable_stiffness_scaling (legacy) parsed."):
+                elif line_stripped.lower().startswith((
+                        "keyword enable_stiffness_scaling (legacy) parsed.",
+                        "keyword enable_stiffness_scaling parsed.")):
                     data_block['enable_stiffness_scaling'] = True
                     data_block['stiffness_scaling_algorithm'] = 'legacy'
 
@@ -280,7 +289,7 @@ def parse_general_output_file(
 
         return data_block
 
-    def parse_lattice_setup(full_lines: List[str], blocks: List[str], version_str: str) -> Dict[str, Any]:
+    def parse_lattice_setup(full_lines: List[str], blocks: List[str], capabilities) -> Dict[str, Any]:
         """
         Parse the "Lattice setup:" block.
 
@@ -298,20 +307,10 @@ def parse_general_output_file(
             'site_types': {}
         }
 
-        if version_str is not None:
-            version_val = float(version_str)
-        else:
-            version_val = 5.0  # default assumption if not found
-
-        # Identify which lines to look for based on version
-        if version_val < 3.0:
-            area_key = "Surface area:"
-            n_sites_key = "Number of lattice sites:"
-            site_type_header = "Site type names and number of sites of that type:"
-        else:
-            area_key = "Lattice surface area:"
-            n_sites_key = "Total number of lattice sites:"
-            site_type_header = "Site type names and total number of sites of that type:"
+        labels = lattice_labels(capabilities)
+        area_key = labels['area']
+        n_sites_key = labels['n_sites']
+        site_type_header = labels['site_types']
 
         if start is not None and end is not None:
             read_site_types = False
@@ -320,6 +319,10 @@ def parse_general_output_file(
                 if not line_stripped:
                     continue
 
+                if re.match(r"^(?:(?:total|overall|unit cell|lattice) )*volume\b",
+                            line_stripped, re.IGNORECASE):
+                    raise KMCOutputError("3D lattice output is unsupported. "
+                                         "ZacrosTools requires a 2D surface area.")
                 if line_stripped.startswith(area_key):
                     parts = line_stripped.split(":", 1)
                     if len(parts) == 2:
@@ -496,7 +499,7 @@ def parse_general_output_file(
             or None if parsing is not required.
         """
 
-        if not parse_stiffness_coefficients:
+        if not parse_stiffness_coefficients or algorithm is None:
             return {'stiffness_scaling_coefficients': None}
 
         start, end = find_block(full_lines, "Commencing simulation:", blocks)
@@ -814,13 +817,24 @@ def parse_general_output_file(
 
     # Parse header to get version
     data['version'] = parse_header(lines)
+    try:
+        version = Version(data['version'] or '')
+    except InvalidVersion:
+        warnings.warn("Could not determine the Zacros version. Inferring the output "
+                      "format from the file contents.", UserWarning, stacklevel=2)
+        capabilities = None
+    else:
+        capabilities = get_zacros_capabilities(version)
 
     # Parse blocks
     parse_compiler_information(lines, known_blocks)
     parse_threading_information(lines, known_blocks)
     sim_data = parse_simulation_setup(lines, known_blocks)
     data.update(sim_data)
-    lattice_data = parse_lattice_setup(lines, known_blocks, data['version'])
+    algorithm = data['stiffness_scaling_algorithm']
+    if capabilities and algorithm and algorithm not in capabilities.stiffness_algorithms:
+        raise KMCOutputError(f"Zacros {version} does not support {algorithm} stiffness scaling.")
+    lattice_data = parse_lattice_setup(lines, known_blocks, capabilities)
     data.update(lattice_data)
     parse_energetics_setup(lines, known_blocks)
     mech_data = parse_mechanism_setup(lines, known_blocks, data['enable_stiffness_scaling'],

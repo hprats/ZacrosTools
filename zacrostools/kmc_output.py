@@ -131,6 +131,9 @@ class KMCOutput:
 
         self.n_sites = data_general['n_sites']
         self.area = data_general['area']
+        if self.area is None or not np.isfinite(self.area) or self.area <= 0:
+            raise KMCOutputError(f"{self.job_path}: expected a positive 2D lattice surface "
+                                 "area in general_output.txt before normalising energy and TOFs.")
         self.site_types = data_general['site_types']
         self.cpu_time = data_general['cpu_time']
 

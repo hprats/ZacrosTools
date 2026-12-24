@@ -5,6 +5,10 @@ from typing import Union, Optional
 from pathlib import Path
 
 from zacrostools.header import write_header
+from zacrostools.zacros_versions import (
+    DEFAULT_ZACROS_VERSION, INTEGER_STIFFNESS_TAGS, STIFFNESS_TAGS,
+    SYMMETRIC_ALGORITHMS, VersionInput, get_zacros_capabilities,
+)
 from zacrostools.lattice_model import LatticeModel
 from zacrostools.energetics_model import EnergeticsModel
 from zacrostools.reaction_model import ReactionModel
@@ -117,7 +121,7 @@ class KMCModel:
                        sig_figs_pe: int = 8,
                        sig_figs_lattice: int = 8,
                        random_seed: Optional[int] = None,
-                       version: Union[float, int] = 5.0):
+                       version: VersionInput = DEFAULT_ZACROS_VERSION):
         """
         Create a job directory and write the necessary input files for the KMC simulation.
 
@@ -178,8 +182,10 @@ class KMCModel:
         random_seed : int, optional
             The seed for the random number generator. If not specified, a random seed will be generated.
             Default is None.
-        version : float or int, optional
-            The Zacros version. Can be a single integer (e.g. 4) or float (e.g. 4.2 or 5.1).
+        version : str, float, int or packaging.version.Version, optional
+            Target Zacros release (default 5.0, minimum 2.0). Use strings to preserve
+            multi-digit minors such as "5.10". Ordinary scalable steps default to legacy.
+            Symmetric steps require explicit 'prats2024' and Zacros 5.0 or later.
         """
         # Parse and validate parameters
         parsed_params = self._parse_parameters(
@@ -221,7 +227,7 @@ class KMCModel:
                 additional_keywords=additional_keywords,
                 sig_figs_energies=sig_figs_energies,
                 random_seed=random_seed,
-                version=version)
+                version=version, capabilities=parsed_params['capabilities'])
             self.reaction_model.write_mechanism_input(
                 output_dir=self.job_dir,
                 temperature=temperature,
@@ -301,6 +307,7 @@ class KMCModel:
         if manual_scaling is None:
             manual_scaling = {}
 
+        stiffness_scalable_symmetric_steps = stiffness_scalable_symmetric_steps or []
         # Handle stiffness_scalable_steps if set to 'all'
         if isinstance(stiffness_scalable_steps, str):
             if stiffness_scalable_steps.lower() == 'all':
@@ -313,85 +320,47 @@ class KMCModel:
                     "Invalid value for stiffness_scalable_steps: if provided as a string, only 'all' is allowed."
                 )
 
-        # Version-specific stiffness scaling validation
-        if stiffness_scalable_steps is None:
-            stiffness_scalable_steps = []
-        if stiffness_scalable_symmetric_steps is None:
-            stiffness_scalable_symmetric_steps = []
-        if stiffness_scaling_tags is None:
-            stiffness_scaling_tags = {}
+        stiffness_scalable_steps = stiffness_scalable_steps or []
+        stiffness_scaling_tags = stiffness_scaling_tags or {}
+        capabilities, stiffness_scaling_algorithm = self._validate_scaling(
+            version, stiffness_scaling_algorithm, stiffness_scalable_steps,
+            stiffness_scalable_symmetric_steps, stiffness_scaling_tags)
 
-        if float(version) < 3.0:
-            if (stiffness_scaling_algorithm is not None or
-                    (stiffness_scalable_steps not in (None, []) and len(stiffness_scalable_steps) > 0) or
-                    (stiffness_scalable_symmetric_steps not in (None, []) and len(
-                        stiffness_scalable_symmetric_steps) > 0) or
-                    (stiffness_scaling_tags not in (None, {}) and len(stiffness_scaling_tags) > 0)):
-                raise KMCModelError("Stiffness scaling is not implemented for Zacros versions lower than 3.")
-        elif 3.0 <= float(version) < 5.0:
-            if stiffness_scaling_algorithm is not None:
-                print(
-                    "Warning: 'stiffness_scaling_algorithm' parameter is not allowed for Zacros versions lower than 5. Ignoring it.")
-                stiffness_scaling_algorithm = None
-            if stiffness_scalable_symmetric_steps not in (None, []) and len(stiffness_scalable_symmetric_steps) > 0:
-                print(
-                    "Warning: 'stiffness_scalable_symmetric_steps' parameter is not allowed for Zacros versions lower than 5. Ignoring it.")
-                stiffness_scalable_symmetric_steps = []
-        else:
-            allowed_scaling_algorithms = {'legacy', 'prats2024'}
-            if stiffness_scaling_algorithm is not None:
-                if stiffness_scaling_algorithm not in allowed_scaling_algorithms:
-                    raise KMCModelError(
-                        f"Invalid stiffness_scaling_algorithm '{stiffness_scaling_algorithm}'. "
-                        f"Allowed values are 'legacy' or 'prats2024'."
-                    )
-            if stiffness_scaling_algorithm is None:
-                if stiffness_scalable_steps or stiffness_scalable_symmetric_steps or stiffness_scaling_tags:
-                    stiffness_scaling_algorithm = 'legacy'
-                else:
-                    stiffness_scaling_algorithm = None
+        return {
+            'capabilities': capabilities,
+            'reporting_scheme': reporting_scheme,
+            'stopping_criteria': stopping_criteria,
+            'manual_scaling': manual_scaling,
+            'stiffness_scaling_algorithm': stiffness_scaling_algorithm,
+            'stiffness_scalable_steps': stiffness_scalable_steps,
+            'stiffness_scalable_symmetric_steps': stiffness_scalable_symmetric_steps,
+            'stiffness_scaling_tags': stiffness_scaling_tags
+        }
 
-        if float(version) >= 5.0:
-            if stiffness_scaling_algorithm in {'legacy', 'prats2024'}:
-                if not stiffness_scalable_steps and not stiffness_scalable_symmetric_steps:
-                    raise KMCModelError(
-                        "stiffness_scaling_algorithm selected but no steps are stiffness scalable."
-                    )
-        # Validate stiffness scaling tags
-        if float(version) >= 5.0:
-            if stiffness_scaling_algorithm == 'legacy':
-                allowed_tags = {
-                    'check_every',
-                    'min_separation',
-                    'max_separation',
-                    'max_qequil_separation',
-                    'tol_part_equil_ratio',
-                    'stiffn_coeff_threshold',
-                    'scaling_factor'
-                }
-            elif stiffness_scaling_algorithm == 'prats2024':
-                allowed_tags = {
-                    'check_every',
-                    'min_separation',
-                    'max_separation',
-                    'tol_part_equil_ratio',
-                    'upscaling_limit',
-                    'downscaling_limit',
-                    'min_noccur'
-                }
-            else:
-                allowed_tags = set()
-        else:
-            allowed_tags = {
-                'check_every',
-                'min_separation',
-                'max_separation',
-                'max_qequil_separation',
-                'tol_part_equil_ratio',
-                'stiffn_coeff_threshold',
-                'scaling_factor'
-            }
+    @staticmethod
+    def _validate_scaling(version, stiffness_scaling_algorithm, stiffness_scalable_steps,
+                          stiffness_scalable_symmetric_steps, stiffness_scaling_tags):
+        """Validate before creating a job or writing a standalone simulation input."""
+        try:
+            capabilities = get_zacros_capabilities(version)
+        except ValueError as exc:
+            raise KMCModelError(str(exc)) from exc
 
+        if stiffness_scaling_algorithm is None and stiffness_scalable_steps:
+            stiffness_scaling_algorithm = 'legacy'
+        if (stiffness_scaling_algorithm is not None and
+                stiffness_scaling_algorithm not in capabilities.stiffness_algorithms):
+            raise KMCModelError(
+                f"Unsupported stiffness_scaling_algorithm {stiffness_scaling_algorithm!r} "
+                f"for Zacros {version}. Allowed: {sorted(capabilities.stiffness_algorithms)}."
+            )
+        if stiffness_scalable_symmetric_steps and stiffness_scaling_algorithm not in SYMMETRIC_ALGORITHMS:
+            raise KMCModelError("Symmetric steps require explicit 'prats2024' on Zacros 5.0 or later.")
+        if (stiffness_scaling_algorithm is not None or stiffness_scaling_tags) and not (
+                stiffness_scalable_steps or stiffness_scalable_symmetric_steps):
+            raise KMCModelError("Stiffness scaling requested but no steps are stiffness scalable.")
+
+        allowed_tags = STIFFNESS_TAGS.get(stiffness_scaling_algorithm, frozenset())
         if stiffness_scaling_tags:
             invalid_tags = set(stiffness_scaling_tags.keys()) - allowed_tags
             if invalid_tags:
@@ -400,8 +369,8 @@ class KMCModel:
                     f"{invalid_tags}. Allowed keys are: {allowed_tags}."
                 )
             for tag, value in stiffness_scaling_tags.items():
-                if tag in ['check_every', 'min_noccur']:
-                    if not isinstance(value, int):
+                if tag in INTEGER_STIFFNESS_TAGS:
+                    if isinstance(value, bool) or not isinstance(value, int):
                         raise KMCModelError(
                             f"Invalid type for stiffness_scaling_tags '{tag}': expected int, got {type(value).__name__}."
                         )
@@ -411,15 +380,7 @@ class KMCModel:
                             f"Invalid type for stiffness_scaling_tags '{tag}': expected float, got {type(value).__name__}."
                         )
 
-        return {
-            'reporting_scheme': reporting_scheme,
-            'stopping_criteria': stopping_criteria,
-            'manual_scaling': manual_scaling,
-            'stiffness_scaling_algorithm': stiffness_scaling_algorithm,
-            'stiffness_scalable_steps': stiffness_scalable_steps,
-            'stiffness_scalable_symmetric_steps': stiffness_scalable_symmetric_steps,
-            'stiffness_scaling_tags': stiffness_scaling_tags
-        }
+        return capabilities, stiffness_scaling_algorithm
 
     def write_simulation_input(self,
                                temperature,
@@ -433,10 +394,16 @@ class KMCModel:
                                additional_keywords=None,
                                sig_figs_energies=None,
                                random_seed=None,
-                               version=None):
+                               version=DEFAULT_ZACROS_VERSION,
+                               capabilities=None):
         """
         Writes the simulation_input.dat file.
         """
+        stiffness_scaling_tags = stiffness_scaling_tags or {}
+        if capabilities is None:
+            capabilities, stiffness_scaling_algorithm = self._validate_scaling(
+                version, stiffness_scaling_algorithm, stiffness_scalable_steps,
+                stiffness_scalable_symmetric_steps, stiffness_scaling_tags)
         gas_specs_names = list(self.gas_model.df.index)
         p_tot, gas_molar_frac_list = self._gas_conditions(pressure)
         surf_specs = self.get_surf_specs()
@@ -486,23 +453,15 @@ class KMCModel:
                 for tag in ['max_steps', 'max_time', 'wall_time']:
                     infile.write((tag + '\t').expandtabs(26) + str(stopping_criteria.get(tag, '')) + '\n')
 
-                # Handle stiffness scaling based on version:
-                if float(version) >= 5.0:
-                    if stiffness_scalable_steps or stiffness_scalable_symmetric_steps:
-                        if stiffness_scaling_algorithm is None:
-                            infile.write("enable_stiffness_scaling\n")
-                        else:
-                            infile.write('enable_stiffness_scaling\t'.expandtabs(26) + stiffness_scaling_algorithm + '\n')
-                        for tag in stiffness_scaling_tags:
-                            infile.write((tag + '\t').expandtabs(26) + str(stiffness_scaling_tags[tag]) + '\n')
-                else:
-                    if stiffness_scalable_steps:
-                        infile.write("enable_stiffness_scaling\n")
-                        for tag in stiffness_scaling_tags:
-                            infile.write((tag + '\t').expandtabs(26) + str(stiffness_scaling_tags[tag]) + '\n')
+                if stiffness_scalable_steps or stiffness_scalable_symmetric_steps:
+                    keyword = 'enable_stiffness_scaling'
+                    if capabilities.explicit_stiffness_algorithm and stiffness_scaling_algorithm:
+                        keyword = (keyword + '\t').expandtabs(26) + stiffness_scaling_algorithm
+                    infile.write(keyword + '\n')
+                    for tag, value in stiffness_scaling_tags.items():
+                        infile.write((tag + '\t').expandtabs(26) + str(value) + '\n')
 
-                # Write any additional keywords
-                for kw in additional_keywords:
+                for kw in additional_keywords or []:
                     infile.write(f"{kw}\n")
 
                 infile.write(f"finish\n")
