@@ -15,7 +15,7 @@ setup(
     description='A collection of tools for the preparation of input files for ZACROS',
     long_description=long_description,
     long_description_content_type='text/markdown',
-    packages=find_packages(),
+    packages=find_packages(include=['zacrostools', 'zacrostools.*']),
     url='https://github.com/hprats/ZacrosTools',
     download_url=f'https://github.com/hprats/ZacrosTools/archive/refs/tags/v{__version__}.tar.gz',
     author='Hector Prats',

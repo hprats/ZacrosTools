@@ -38,8 +38,7 @@ pip install zacrostools
 
 Prerequisites:
 - **Python 3.8 or higher**
-- **[Scipy](https://scipy.org/)**
-- **[Pandas](https://pandas.pydata.org/)**
+- NumPy, pandas, SciPy, Matplotlib and packaging (installed automatically by pip)
 
 Alternatively, the latest development version can be installed from GitHub as follows:
 
@@ -51,21 +50,14 @@ pip install .
 
 ## Recent changes
 
-### Version 2.12 — 2026-08-27
+### Version 2.13 — 2026-12-24
 
-#### Added
-- **Multiple gas-phase species per reaction side**: `ReactionModel` now accepts one or more whitespace-separated species in `molecule_is` and `molecule_fs`, e.g. `molecule_is='CO2 H2'`.
-  - `gas_reacs_prods` is written with the corresponding stoichiometric coefficient for every species.
-  - Repeated species are combined, and species appearing on both sides are assigned their net coefficient.
-  - For steps with multiple gas reactants or products in one direction, `fixed_pre_expon` and `fixed_pe_ratio` must be supplied because automatic pre-exponential calculation remains limited to one gas species per direction.
+- Generate gas-free and vacuum simulations, including feeds with zero partial pressures.
+- Select a target Zacros version with `create_job_dir(version="4.0", ...)`. The default is 5.0. Legacy stiffness scaling is available from 2.0. Symmetric steps require explicit `stiffness_scaling_algorithm='prats2024'` and Zacros 5.0 or later. Use `upscaling_limit` in place of the obsolete `upscaling_factor`.
+- Use the same inclusive analysis window rules for species numbers and process statistics. Percentages refer to the last recorded time or event count in each file.
+- Inspect `KMCOutput.ambiguous_site_types` when multiple binding modes prevent a unique assignment of site-specific coverages. Overall coverages remain available.
 
-#### Changed
-- **Simplified fixed-rate reaction models**: Steps defining both `fixed_pre_expon` and `fixed_pe_ratio` no longer need to provide `vib_energies_is` or `vib_energies_fs`.
-- **Stricter validation for calculated prefactors**: Non-fixed steps must provide non-empty `vib_energies_is` and `vib_energies_fs` lists.
-- **Fixed-step scaling validation**: `ReactionModel` now raises an error if `manual_scaling` is applied to a step using fixed pre-exponential values.
-
-#### Improved
-- **Documentation and examples**: Updated the project overview and expanded the input-generation example to demonstrate scans over temperature and multiple gas pressures.
+**Reanalysing existing simulations.** Time-weighted coverages and energies now use the state at the start of each recorded interval. Results may change, especially for uneven sampling. TOFs and total production are reported as `NaN` when fewer than two distinct times are available. Widen the analysis window or increase the reporting frequency in future simulations.
 
 Full details are available in the [ZacrosTools CHANGELOG](https://github.com/hprats/ZacrosTools/blob/main/CHANGELOG.md).
 

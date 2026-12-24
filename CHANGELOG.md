@@ -2,12 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
-### Unreleased
+### Version 2.13 — 2026-12-24
+
+#### Added
+
+- **Zacros compatibility.** Target Zacros 2.0 through 5.0 with `create_job_dir(version=...)`. The default remains 5.0. Integers and floats still work. Use strings to preserve multi-digit minor versions such as `"5.10"`. Newer releases trigger a compatibility warning.
+- **Gas-free and vacuum simulations.** Generate jobs without gas species or with zero total pressure. Partial pressures are matched to the declared species, and omitted species receive zero partial pressure.
+- **Output parsing.** Recognise older lattice summaries and legacy stiffness-scaling messages. When the version is missing or unreadable, the parser warns and uses the output labels to identify the format.
+
+#### Changed
+
+- **Stiffness scaling.** Legacy scaling is available from Zacros 2.0. Prats2024 requires Zacros 5.0 or later. For symmetric steps, explicitly set `stiffness_scaling_algorithm='prats2024'`. Incompatible requests now raise an error instead of silently changing the simulation. Replace the preliminary `upscaling_factor` input tag with `upscaling_limit`. Historical output remains readable.
+- **Time-weighted averages.** With `weights='time'`, coverages and lattice energies use the state at the start of each recorded interval. Reanalysing existing runs can change results, especially with uneven sampling. Sparse output still gives an estimate. Event-weighted and unweighted averages are unchanged.
+- **Analysis windows.** Species numbers and process statistics now include both boundaries, using each file's final recorded time or event count as 100%. Empty windows raise an informative error.
 
 #### Fixed
-- Reject the preliminary Prats2024 keyword `upscaling_factor` in new stiffness-scaling settings. Keep `upscaling_limit` and continue reading historical outputs.
-- Validate surface populations and occupied-site counts at each observation instead of clipping average coverages. Site-specific results that cannot be inferred from species counts now return NaN (None for dominant species). See `KMCOutput.ambiguous_site_types`. Overall coverages use the declared denticities.
-- With `weights='time'`, average coverages and lattice energies now use the state at the start of each recorded interval. Earlier versions used the end state. Results may change, especially for uneven sampling. With sparse output the residence-time average remains an estimate. Event-weighted and unweighted averages are unchanged.
+
+- **Site occupancy.** Validate populations and occupied sites at every observation. Overall coverage uses adsorbate denticity. When binding modes cannot be distinguished, affected site-specific coverages return `NaN` for positive populations and the dominant species can be `None`. See `KMCOutput.ambiguous_site_types`.
+- **Turnover frequencies.** Fewer than two distinct sampling times now produce a warning and `NaN` for TOFs and total production. Constant counts over a nonzero time interval still give zero TOF.
+- **Normalisation and plotting.** Reject missing or invalid surface areas before normalising energies and rates. Recognised 3D lattice volumes are unsupported. Signed ΔTOF heatmaps now use symmetric logarithmic normalisation when logarithmic scaling is requested.
+- **Installation and testing.** Corrected Python 3.11 compatibility issues, declared missing dependencies and expanded regression tests for input generation and output analysis.
 
 ### Version 2.12 — 2026-08-27
 
