@@ -216,7 +216,7 @@ class ReactionModel:
                 row_data[col] = step_info.get(col, pd.NA)
 
         # Minimal presence checks before full validation
-        for must in ('initial', 'final', 'activ_eng', 'vib_energies_is', 'vib_energies_fs'):
+        for must in ('initial', 'final', 'activ_eng'):
             if must not in step_info:
                 raise ReactionModelError(f"Missing required key '{must}' in step '{step_name}'.")
 
@@ -227,6 +227,11 @@ class ReactionModel:
             raise ReactionModelError(
                 f"Step '{step_name}': both 'fixed_pre_expon' and 'fixed_pe_ratio' must be provided together."
             )
+
+        if pd.isna(fpe):
+            for col in ('vib_energies_is', 'vib_energies_fs'):
+                if not row_data[col]:
+                    raise ReactionModelError(f"Missing or empty '{col}' for non-fixed step '{step_name}'.")
 
         self.df.loc[step_name] = row_data
         self._normalize_gas_columns()

@@ -361,23 +361,23 @@ class EnergeticsModel:
         if cluster_info is not None:
             if 'cluster_name' not in cluster_info:
                 raise EnergeticsModelError("Missing 'cluster_name' in cluster_info dictionary.")
-            cluster_name = cluster_info.pop('cluster_name')
-            new_data = cluster_info
+            new_data = cluster_info.copy()
+            cluster_name = new_data.pop('cluster_name')
         else:
             if 'cluster_name' not in cluster_series:
                 raise EnergeticsModelError("Missing 'cluster_name' in cluster_series.")
-            cluster_name = cluster_series.pop('cluster_name')
             new_data = cluster_series.to_dict()
+            cluster_name = new_data.pop('cluster_name')
 
         # Check for duplicate cluster name
         if cluster_name in self.df.index:
             raise EnergeticsModelError(f"Cluster '{cluster_name}' already exists in the model.")
 
         # Parse 'lattice_state' using _parse_list_cell
-        if 'lattice_state' in new_data:
-            new_data['lattice_state'] = self._parse_list_cell(new_data['lattice_state'])
-        else:
+        if 'lattice_state' not in new_data:
             raise EnergeticsModelError("Missing 'lattice_state' in new cluster data.")
+        if not isinstance(new_data['lattice_state'], list):
+            new_data['lattice_state'] = self._parse_list_cell(new_data['lattice_state'])
 
         # Handle 'graph_multiplicity'
         if 'graph_multiplicity' in new_data:
@@ -400,14 +400,17 @@ class EnergeticsModel:
         if 'graph_multiplicity' not in new_data or pd.isna(new_data['graph_multiplicity']):
             new_data['graph_multiplicity'] = None
 
-        new_row = pd.Series(new_data, name=cluster_name)
+        # Infer each column separately so cluster energies retain a numeric dtype.
+        new_row = pd.DataFrame([new_data], index=[cluster_name])
+        if new_data['graph_multiplicity'] is None:
+            new_row['graph_multiplicity'] = float('nan')
 
         # Validate required columns
-        missing_columns = self.REQUIRED_COLUMNS - set(new_row.index)
+        missing_columns = self.REQUIRED_COLUMNS - set(new_row.columns)
         if missing_columns:
             raise EnergeticsModelError(f"Missing required columns in the new cluster: {missing_columns}")
 
-        temp_df = pd.concat([self.df, new_row.to_frame().T], ignore_index=False)
+        temp_df = pd.concat([self.df, new_row], ignore_index=False)
 
         # Validate the temporary DataFrame
         try:
