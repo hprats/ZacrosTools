@@ -10,7 +10,7 @@ import matplotlib.colors as colors
 
 from zacrostools.kmc_output import KMCOutput
 from zacrostools.custom_exceptions import PlotError
-from zacrostools.heatmaps.heatmap_functions import get_axis_label, extract_value, convert_to_subscript
+from zacrostools.heatmaps.heatmap_functions import _ratio_decades, get_axis_label, extract_value, convert_to_subscript
 from zacrostools.detect_issues import detect_issues
 
 
@@ -86,7 +86,8 @@ def plot_dtof(
         Maximum and minimum threshold for the color scale. If None, sensible defaults are chosen:
         - For absolute differences: max → next decade above data, min → max/1e3.
         - For ratio: the colorbar spans [10^{-N}, 10^{+N}] around 1, where 10^N is the
-          nearest order of magnitude to `max_dtof` if provided, otherwise to the maximum ratio in data.
+          nearest decade to `max_dtof` if supplied. Automatic limits cover both tails,
+          with a minimum extent of one decade on either side of unity.
         - For relative (%): the colorbar spans [-max_dtof, +max_dtof] with default max_dtof=30 (%).
     min_tof_ref : float, optional
         Minimum TOF threshold for the reference run. If nonzero and the reference TOF is below
@@ -117,6 +118,9 @@ def plot_dtof(
     - The function reads simulation data from the provided main and reference directories. It computes the TOF
       for a given gas species in both sets of simulations and calculates ∆TOF.
     """
+
+    if difference_type not in ('absolute', 'relative', 'ratio'):
+        raise ValueError(f"Invalid difference_type: {difference_type}")
 
     # Set default analysis range if needed
     if analysis_range is None:
@@ -231,12 +235,8 @@ def plot_dtof(
                     dtof_val = tof - tof_ref
                 elif difference_type == "relative":
                     dtof_val = ((tof - tof_ref) / tof_ref * 100.0) if (tof_ref != 0) else np.nan
-                elif difference_type == "ratio":
+                else:  # ratio
                     dtof_val = (abs(tof / tof_ref) if tof_ref != 0 else np.nan)
-                else:
-                    raise ValueError(
-                        "difference_type must be 'absolute', 'relative', or 'ratio'"
-                    )
             else:
                 dtof_val = np.nan
 
@@ -336,18 +336,9 @@ def plot_dtof(
         # Ratio: force log scale centered at 10^0
         scale = 'log'
 
-        # Determine data max (ratio) and choose nearest order of magnitude
-        data_max = np.nanmax(z_axis)
-        if not np.isfinite(data_max) or data_max <= 0:
-            data_max = 1.0
-
-        if max_dtof is None:
-            N = int(np.round(np.log10(data_max)))
-        else:
-            N = int(np.round(np.log10(max_dtof)))
-        # Use symmetric log-range [10^{-N}, 10^{+N}]
-        vmin = 10.0 ** (-abs(N))
-        vmax = 10.0 ** (abs(N))
+        N = _ratio_decades(z_axis, max_dtof)
+        vmin = 10.0 ** (-N)
+        vmax = 10.0 ** (N)
 
         # After N is known, cap values into [10^{-N}, 10^{N}]
         for j in range(z_axis.shape[0]):
@@ -366,7 +357,7 @@ def plot_dtof(
             # For ratios we don't require odd nlevels; any >=2 works. Keep behavior minimal.
             if (not isinstance(nlevels, int)) or (nlevels < 2):
                 raise ValueError("For ratio mode, nlevels must be either 0 or an integer ≥ 2")
-            levels = np.logspace(-abs(N), abs(N), nlevels)
+            levels = np.logspace(-N, N, nlevels)
             norm = colors.BoundaryNorm(levels, ncolors=plt.get_cmap(cmap).N, clip=True)
 
     else:

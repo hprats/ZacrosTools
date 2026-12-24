@@ -102,3 +102,17 @@ def convert_to_subscript(chemical_formula):
         else:
             result += char
     return result
+
+
+def _ratio_decades(values, maximum, *, speedup=False):
+    """Cover both tails around unity, retaining the explicit nearest-decade option."""
+    if maximum is not None:
+        if not np.isfinite(maximum) or maximum <= 0:
+            raise ValueError("The ratio scale maximum must be finite and positive.")
+        return max(1, abs(int(np.round(np.log10(maximum)))))
+    positive = values[np.isfinite(values) & (values > 0)]
+    if not positive.size:
+        return 1
+    logs = np.log10(positive)
+    extent = logs.max() if speedup else np.abs(logs).max()
+    return max(1, int(np.ceil(extent)))

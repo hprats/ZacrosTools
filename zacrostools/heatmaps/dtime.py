@@ -10,7 +10,7 @@ import matplotlib.colors as colors
 
 from zacrostools.kmc_output import KMCOutput
 from zacrostools.custom_exceptions import PlotError
-from zacrostools.heatmaps.heatmap_functions import get_axis_label, extract_value
+from zacrostools.heatmaps.heatmap_functions import _ratio_decades, get_axis_label, extract_value
 
 
 def plot_dtime(
@@ -67,8 +67,9 @@ def plot_dtime(
         Maximum and minimum threshold for the color scale. If None, sensible defaults are chosen:
         - For absolute differences: max → next decade above data, min → max/1e3.
         - For ratio: the colorbar spans [10^{-N}, 10^{+N}] around 1, where 10^N is the
-          nearest order of magnitude to `max_dtime` if provided, otherwise to the maximum ratio in data.
-        - For speedup: the colorbar spans [10^{0}, 10^{+N}] where 10^N is chosen as above.
+          nearest decade to `max_dtime` if supplied. Automatic limits cover both tails,
+          with a minimum extent of one decade on either side of unity.
+        - For speedup: the colorbar spans [10^{0}, 10^{+N}] covering speedups above one.
         - For relative (%): the colorbar spans [-max_dtime, +max_dtime] with default max_dtime=30 (%).
     nlevels : int, default 0
         Number of discrete color levels.
@@ -94,6 +95,9 @@ def plot_dtime(
     -----
     - The function reads the simulated time from the provided main and reference directories and calculates ∆t.
     """
+
+    if difference_type not in ('absolute', 'relative', 'ratio', 'speedup'):
+        raise ValueError(f"Invalid difference_type: {difference_type}")
 
     # Set default analysis range if needed
     if analysis_range is None:
@@ -156,19 +160,14 @@ def plot_dtime(
                 dtime_val = time - time_ref
             elif difference_type == "relative":
                 dtime_val = ((time - time_ref) / time_ref * 100.0) if (time_ref != 0) else np.nan
-            elif difference_type in ("ratio", "speedup"):
+            else:  # ratio or speedup
                 dtime_val = (time / time_ref if time_ref != 0 else np.nan)
-            else:
-                raise ValueError(
-                    "difference_type must be 'absolute', 'relative', 'ratio', or 'speedup'"
-                )
 
             df.loc[folder_name, "dtime"] = dtime_val
 
         except Exception as e:
             print(f"Warning: could not process {folder_name}: {e}")
-            df.loc[folder_name, ["time",
-                                 "time_ref"]] = np.nan
+            df.loc[folder_name, "dtime"] = np.nan
 
     # Build sorted arrays for x and y axis values
     x_value_list = np.sort(np.asarray(x_value_list))
@@ -207,6 +206,9 @@ def plot_dtime(
 
             z_axis[j, i] = dtime_val
 
+    if not np.isfinite(z_axis).any():
+        raise PlotError("No valid time comparisons. Check the reference jobs and analysis range.")
+
     x_axis, y_axis = np.meshgrid(x_list, y_list)
 
     # --- Determine normalization parameters ---
@@ -231,8 +233,6 @@ def plot_dtime(
             elif scale == "log":
                 if np.all(z_axis > 0):
                     norm = LogNorm(vmin=min_dtime, vmax=abs_max)
-                elif np.all(z_axis < 0):
-                    norm = LogNorm(vmin=-abs_max, vmax=-min_dtime)
                 else:
                     norm = SymLogNorm(
                         linthresh=min_dtime,
@@ -259,18 +259,9 @@ def plot_dtime(
         # Ratio: force log scale centered at 10^0
         scale = 'log'
 
-        # Determine data max (ratio) and choose nearest order of magnitude
-        data_max = np.nanmax(z_axis)
-        if not np.isfinite(data_max) or data_max <= 0:
-            data_max = 1.0
-
-        if max_dtime is None:
-            N = int(np.round(np.log10(data_max)))
-        else:
-            N = int(np.round(np.log10(max_dtime)))
-        # Use symmetric log-range [10^{-N}, 10^{+N}]
-        vmin = 10.0 ** (-abs(N))
-        vmax = 10.0 ** (abs(N))
+        N = _ratio_decades(z_axis, max_dtime)
+        vmin = 10.0 ** (-N)
+        vmax = 10.0 ** (N)
 
         # After N is known, cap values into [10^{-N}, 10^{N}]
         for j in range(z_axis.shape[0]):
@@ -289,26 +280,18 @@ def plot_dtime(
             # For ratios we don't require odd nlevels; any >=2 works. Keep behavior minimal.
             if (not isinstance(nlevels, int)) or (nlevels < 2):
                 raise ValueError("For ratio mode, nlevels must be either 0 or an integer ≥ 2")
-            levels = np.logspace(-abs(N), abs(N), nlevels)
+            levels = np.logspace(-N, N, nlevels)
             norm = colors.BoundaryNorm(levels, ncolors=plt.get_cmap(cmap).N, clip=True)
 
     elif difference_type == 'speedup':
         # Speedup: force log scale from 10^0 to 10^{+N}
         scale = 'log'
 
-        # Determine data max (ratio) and choose nearest order of magnitude
-        data_max = np.nanmax(z_axis)
-        if not np.isfinite(data_max) or data_max <= 1.0:
-            data_max = 1.0
-
-        if max_dtime is None:
-            N = int(np.round(np.log10(data_max)))
-        else:
-            N = int(np.round(np.log10(max_dtime)))
+        N = _ratio_decades(z_axis, max_dtime, speedup=True)
 
         # Colorbar range [10^0, 10^{+N}] (clip all <1 to 1)
         vmin = 10.0 ** 0
-        vmax = 10.0 ** (abs(N))
+        vmax = 10.0 ** (N)
 
         # Cap values into [1, 10^{N}]
         for j in range(z_axis.shape[0]):
@@ -326,7 +309,7 @@ def plot_dtime(
         else:
             if (not isinstance(nlevels, int)) or (nlevels < 2):
                 raise ValueError("For speedup mode, nlevels must be either 0 or an integer ≥ 2")
-            levels = np.logspace(0, abs(N), nlevels)
+            levels = np.logspace(0, N, nlevels)
             norm = colors.BoundaryNorm(levels, ncolors=plt.get_cmap(cmap).N, clip=True)
 
     else:
