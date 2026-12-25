@@ -81,7 +81,7 @@ energetics_model = EnergeticsModel.from_df(df)
 
 #### Adding and removing clusters
 
-Use the `add_cluster` method to add a new cluster:
+Call `add_cluster()` with a dictionary (`cluster_info`) or a pandas Series (`cluster_series`). Include a unique, non-empty `cluster_name`, a finite `cluster_eng` and a non-empty `lattice_state` list. A string representation of the list is also accepted. If specified, `graph_multiplicity` must be a positive integer. An invalid addition raises `EnergeticsModelError` and leaves the model unchanged.
 
 ```python
 new_cluster = {

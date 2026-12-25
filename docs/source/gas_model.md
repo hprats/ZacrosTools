@@ -78,9 +78,9 @@ gas_model = GasModel.from_df(df)
 
 ---
 
-#### Adding and removing species
+#### Adding and removing gas-phase species
 
-Use the `add_species` method to add a new species.
+To add a gas-phase species, pass a dictionary (`species_info`) or a pandas Series (`species_series`) with a unique `species_name`.
 
 ```python
 new_species = {
@@ -92,13 +92,13 @@ new_species = {
     'inertia_moments': [10.822],
     'gas_energy': 0.00
 }
-gas_model.add_species(species_info=new_species)
+gas_model.add_gas_species(species_info=new_species)
 ```
 
-Use the `remove_species` method to remove species by name.
+To remove one or more gas-phase species, pass a list of names.
 
 ```python
-gas_model.remove_species(['CO2'])
+gas_model.remove_gas_species(['N2'])
 ```
 
 ---
@@ -143,7 +143,7 @@ species_data = {
 gas_model = GasModel.from_dict(species_data)
 
 # Add a new species
-gas_model.add_species(species_info={
+gas_model.add_gas_species(species_info={
     'species_name': 'CO2',
     'type': 'linear',
     'gas_molec_weight': 44.01,
@@ -154,7 +154,7 @@ gas_model.add_species(species_info={
 })
 
 # Remove an existing species
-gas_model.remove_species(['O2'])
+gas_model.remove_gas_species(['O2'])
 
 # Access the DataFrame
 print(gas_model.df)

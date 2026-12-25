@@ -2,6 +2,7 @@ import ast
 from pathlib import Path
 from typing import Union
 import pandas as pd
+from zacrostools._model_inputs import append_row, missing, number, read_entry
 from zacrostools.custom_exceptions import GasModelError, enforce_types
 
 
@@ -214,64 +215,47 @@ class GasModel:
         # Assign normalized/validated frame
         self.df = df
 
-    def add_species(self, species_info: dict = None, species_series: pd.Series = None):
-        """
-        Add a new gas-phase species to the model.
+    def add_species(self, *args, **kwargs):
+        """Report the breaking API rename, including for calls using old keywords."""
+        raise GasModelError(
+            "GasModel.add_species() is no longer supported. "
+            "Use GasModel.add_gas_species() for gas-phase species. "
+            "Define adsorbates in lattice states and reaction steps."
+        )
 
-        Parameters
-        ----------
-        species_info : dict, optional
-            Must include key 'species_name'.
-        species_series : pandas.Series, optional
-            Must include 'species_name'.
-        """
-        if species_info is not None and species_series is not None:
-            raise GasModelError("Provide either 'species_info' or 'species_series', not both.")
-        if species_info is None and species_series is None:
-            raise GasModelError("Either 'species_info' or 'species_series' must be provided.")
+    def add_gas_species(self, species_info: dict = None, species_series: pd.Series = None):
+        """Add a gas species from a dictionary or Series containing species_name."""
+        name, row = read_entry(species_info, species_series, 'species_name', self.df,
+                               self.REQUIRED_COLUMNS | self.OPTIONAL_COLUMNS, GasModelError)
+        for field in ('gas_energy', 'gas_molec_weight'):
+            row[field] = number(row.get(field), field, GasModelError,
+                                positive=field == 'gas_molec_weight')
+        if not isinstance(row.get('type'), str):
+            raise GasModelError(f"Missing or invalid 'type' for '{name}'.")
+        for field in ('degeneracy', 'sym_number'):
+            if missing(row.get(field)):
+                row.pop(field, None)
+            else:
+                row[field] = number(row[field], field, GasModelError, positive=True, integer=True)
+        row.setdefault('degeneracy', 1)
+        raw = row.get('inertia_moments')
+        moments = _to_list_or_empty(raw)
+        if not moments and not missing(raw) and not isinstance(raw, (tuple, list)):
+            if not isinstance(raw, str) or raw.strip() not in ('[]', '()'):
+                raise GasModelError(f"Invalid 'inertia_moments' for '{name}'.")
+        row['inertia_moments'] = [
+            number(v, 'inertia_moments', GasModelError, positive=True) for v in moments
+        ]
+        self.df = GasModel(append_row(self.df, name, row)).df
 
-        if species_info is not None:
-            if 'species_name' not in species_info:
-                raise GasModelError("Missing 'species_name' in species_info dictionary.")
-            species_name = species_info.pop('species_name')
-            new_data = species_info
-        else:
-            if 'species_name' not in species_series:
-                raise GasModelError("Missing 'species_name' in species_series.")
-            species_name = species_series.pop('species_name')
-            new_data = species_series.to_dict()
+    def remove_species(self, *args, **kwargs):
+        """Report the replacement method without modifying the model."""
+        raise GasModelError(
+            "GasModel.remove_species() is no longer supported. "
+            "Use GasModel.remove_gas_species() for gas-phase species."
+        )
 
-        if species_name in self.df.index:
-            raise GasModelError(f"Species '{species_name}' already exists in the model.")
-
-        # Normalize fields
-        # inertia_moments -> list (or [])
-        new_data['inertia_moments'] = _to_list_or_empty(new_data.get('inertia_moments', []))
-        # degeneracy -> positive int
-        deg = new_data.get('degeneracy', 1)
-        try:
-            deg = int(float(deg))
-        except Exception:
-            raise GasModelError(f"'degeneracy' for species '{species_name}' must be an integer.")
-        if deg <= 0:
-            raise GasModelError(f"'degeneracy' for species '{species_name}' must be >= 1.")
-        new_data['degeneracy'] = deg
-        # sym_number -> numeric or NA
-        sym = new_data.get('sym_number', pd.NA)
-        sym = pd.to_numeric(sym, errors='coerce')
-        new_data['sym_number'] = sym
-
-        new_row = pd.Series(new_data, name=species_name)
-        temp_df = pd.concat([self.df, new_row.to_frame().T], ignore_index=False)
-
-        try:
-            self._validate_dataframe(temp_df)
-        except GasModelError as e:
-            raise GasModelError(f"Invalid data for new species '{species_name}': {e}")
-
-        self.df = temp_df
-
-    def remove_species(self, species_names: list):
+    def remove_gas_species(self, species_names: list):
         """Remove existing gas-phase species from the model."""
         missing = [name for name in species_names if name not in self.df.index]
         if missing:

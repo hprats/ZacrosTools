@@ -112,7 +112,9 @@ reaction_model = ReactionModel.from_df(df)
 
 #### Adding and removing steps
 
-Use the `add_step` method to add a new step:
+Pass a dictionary with a unique, non-empty `step_name` to `add_step()`. The initial and final lists must describe the same number of sites. Include vacant sites explicitly. A step involving gas on either side requires a positive `area_site`. The `sticking_coefficient` remains optional.
+
+For calculated surface reactions, include the real transition-state modes. For fixed rates, supply both `fixed_pre_expon` and `fixed_pe_ratio`. You can add fixed and calculated steps in either order. If validation raises `ReactionModelError`, the model remains unchanged and you can retry with the same name.
 
 ```python
 reaction_model.add_step(step_info={

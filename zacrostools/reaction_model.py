@@ -3,6 +3,7 @@ import warnings
 from pathlib import Path
 from typing import Union, Optional
 import pandas as pd
+from zacrostools._model_inputs import append_row, missing, number, read_entry
 from zacrostools.header import write_header
 from zacrostools.custom_exceptions import ReactionModelError, enforce_types
 from zacrostools.gas_model import GasModel
@@ -172,89 +173,46 @@ class ReactionModel:
                     'site_types': 'tC'
                 }
         """
-        if not isinstance(step_info, dict):
-            raise ReactionModelError("add_step expects a dict 'step_info'.")
-
-        step_name = step_info.get('step_name', None)
-        if not step_name or not isinstance(step_name, str):
-            raise ReactionModelError("The new step must include a valid 'step_name' string.")
-
-        if step_name in self.df.index:
-            raise ReactionModelError(f"A step named '{step_name}' already exists.")
-
-        # Only allow known columns
-        allowed = set(self.REQUIRED_COLUMNS) | set(self.OPTIONAL_COLUMNS) | set(self.LIST_COLUMNS)
-        provided_keys = set(step_info.keys()) - {'step_name'}
-        unknown = provided_keys - allowed
-        if unknown:
-            raise ReactionModelError(
-                f"Unknown keys in 'step_info' for step '{step_name}': {sorted(unknown)}.\n"
-                f"Allowed: {sorted(allowed)}"
-            )
-
-        # Reject invalid coefficients before changing the model.
-        self._sticking_factor(step_name, step_info)
-
-        # Ensure the dataframe has all allowed columns so we can assign safely
-        for col in allowed:
-            if col not in self.df.columns:
-                if col in self.LIST_COLUMNS:
-                    self.df[col] = [[] for _ in range(len(self.df))]
-                elif col == 'graph_multiplicity':
-                    self.df[col] = 1
-                else:
-                    self.df[col] = pd.NA
-
-        # Build a complete row respecting defaults
-        row_data = {}
-        for col in self.df.columns:
-            if col in self.LIST_COLUMNS:
-                val = step_info.get(col, [])
-                if not isinstance(val, list):
-                    raise ReactionModelError(
-                        f"Column '{col}' must be a list for step '{step_name}'. Got: {type(val)}"
-                    )
-                row_data[col] = val
-            elif col == 'graph_multiplicity':
-                row_data[col] = step_info.get(col, self.df[col].dtype.type(1) if hasattr(self.df[col].dtype, 'type') else 1)
+        allowed = self.REQUIRED_COLUMNS | self.OPTIONAL_COLUMNS | set(self.LIST_COLUMNS)
+        name, row = read_entry(step_info, None, 'step_name', self.df, allowed, ReactionModelError)
+        for field in ('initial', 'final'):
+            states = row.get(field)
+            if not isinstance(states, list) or not states or not all(
+                    isinstance(state, str) and state.strip() for state in states):
+                raise ReactionModelError(f"'{field}' must be a non-empty list of state strings.")
+        if len(row['initial']) != len(row['final']):
+            raise ReactionModelError("'initial' and 'final' must have the same number of sites.")
+        for field in ('molecule', 'molecule_is', 'molecule_fs', 'site_types', 'neighboring', 'angles'):
+            if missing(row.get(field)):
+                row.pop(field, None)
+            elif not isinstance(row[field], str):
+                raise ReactionModelError(f"'{field}' must be a string.")
+        for field in ('area_site', 'prox_factor', 'graph_multiplicity', 'fixed_pre_expon', 'fixed_pe_ratio'):
+            if missing(row.get(field)):
+                row.pop(field, None)
             else:
-                row_data[col] = step_info.get(col, pd.NA)
+                row[field] = number(row[field], field, ReactionModelError, positive=field != 'prox_factor')
+        row['activ_eng'] = number(row.get('activ_eng'), 'activ_eng', ReactionModelError)
+        if any(key in row for key in ('molecule', 'molecule_is', 'molecule_fs')) and 'area_site' not in row:
+            raise ReactionModelError(f"'area_site' is required for gas step '{name}'.")
+        row.setdefault('graph_multiplicity', 1)
+        candidate = self.df.copy()
+        for field in ('vib_energies_is', 'vib_energies_fs', 'vib_energies_ts'):
+            if field not in candidate:
+                # Earlier fixed-rate rows may have no vibration columns at all.
+                candidate[field] = [[] for _ in candidate.index]
+            modes = row.setdefault(field, [])
+            if not isinstance(modes, list):
+                raise ReactionModelError(f"'{field}' must be a list.")
+            row[field] = [number(v, field, ReactionModelError, positive=True) for v in modes]
 
-        # Minimal presence checks before full validation
-        for must in ('initial', 'final', 'activ_eng'):
-            if must not in step_info:
-                raise ReactionModelError(f"Missing required key '{must}' in step '{step_name}'.")
+        if ('fixed_pre_expon' not in row and 'fixed_pe_ratio' not in row
+                and not any(k in row for k in ('molecule', 'molecule_is', 'molecule_fs'))
+                and not row['vib_energies_ts']):
+            raise ReactionModelError(f"Surface step '{name}' requires vib_energies_ts.")
 
-        # If either fixed_* provided, both must be provided
-        fpe = row_data.get('fixed_pre_expon', pd.NA)
-        fpr = row_data.get('fixed_pe_ratio', pd.NA)
-        if (pd.notna(fpe) and pd.isna(fpr)) or (pd.notna(fpr) and pd.isna(fpe)):
-            raise ReactionModelError(
-                f"Step '{step_name}': both 'fixed_pre_expon' and 'fixed_pe_ratio' must be provided together."
-            )
-
-        if pd.isna(fpe):
-            for col in ('vib_energies_is', 'vib_energies_fs'):
-                if not row_data[col]:
-                    raise ReactionModelError(f"Missing or empty '{col}' for non-fixed step '{step_name}'.")
-
-        self.df.loc[step_name] = row_data
-        self._normalize_gas_columns()
-
-        # Coerce numeric columns if present
-        for col in ['area_site', 'activ_eng', 'prox_factor', 'graph_multiplicity']:
-            if col in self.df.columns:
-                self.df[col] = pd.to_numeric(self.df[col], errors='coerce')
-
-        # Ensure vib_energies_ts always a list (empty allowed)
-        if 'vib_energies_ts' in self.df.columns:
-            self.df['vib_energies_ts'] = self.df['vib_energies_ts'].apply(
-                lambda v: v if isinstance(v, list) else ([] if pd.isna(v) else v)
-            )
-
-        # Validate entire table (catches missing area_site when gas present, etc.)
-        self._validate_dataframe()
-
+        # Normalize and validate on a separate model so a failed addition is atomic.
+        self.df = ReactionModel(append_row(candidate, name, row)).df
 
     def remove_steps(self, steps_to_remove: list[str]) -> None:
         """

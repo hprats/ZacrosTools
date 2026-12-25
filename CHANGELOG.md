@@ -4,11 +4,19 @@ All notable changes to this project are documented in this file.
 
 ### Unreleased
 
+#### Breaking change
+
+- Gas-phase species are now added and removed with `GasModel.add_gas_species()` and `GasModel.remove_gas_species()`.
+
 #### Added
 
 - Optional `sticking_coefficient` for gas steps with calculated prefactors. Both directions scale together, preserving `pe_ratio`. Missing values leave rates unchanged.
 
 #### Fixed
+
+- Rejected additions leave the original model unchanged. The three addition methods copy their inputs and reject unknown fields, blank names and invalid numeric values.
+- Gas additions preserve the caller’s dictionary or Series and reject fractional degeneracies. Cluster additions reject empty lattice states and fractional graph multiplicities.
+- Step additions validate site counts, gas areas and vibrational data before committing a row.
 
 - `ReactionModel.add_step()` now accepts `area_site` for gas steps.
 

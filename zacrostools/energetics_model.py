@@ -2,6 +2,7 @@ import ast
 from typing import Union
 from pathlib import Path
 import pandas as pd
+from zacrostools._model_inputs import append_row, missing, number, read_entry
 from zacrostools.header import write_header
 from zacrostools.custom_exceptions import EnergeticsModelError, enforce_types
 
@@ -352,73 +353,28 @@ class EnergeticsModel:
             If neither `cluster_info` nor `cluster_series` is provided, or if required fields are missing,
             or if the cluster already exists.
         """
-        if cluster_info is not None and cluster_series is not None:
-            raise EnergeticsModelError("Provide either 'cluster_info' or 'cluster_series', not both.")
-
-        if cluster_info is None and cluster_series is None:
-            raise EnergeticsModelError("Either 'cluster_info' or 'cluster_series' must be provided.")
-
-        if cluster_info is not None:
-            if 'cluster_name' not in cluster_info:
-                raise EnergeticsModelError("Missing 'cluster_name' in cluster_info dictionary.")
-            new_data = cluster_info.copy()
-            cluster_name = new_data.pop('cluster_name')
+        name, row = read_entry(cluster_info, cluster_series, 'cluster_name', self.df,
+                               self.REQUIRED_COLUMNS | self.OPTIONAL_COLUMNS, EnergeticsModelError)
+        states = row.get('lattice_state')
+        if isinstance(states, str):
+            states = self._parse_list_cell(states)
+        if not isinstance(states, list) or not states or not all(
+                isinstance(state, str) and state.strip() for state in states):
+            raise EnergeticsModelError("'lattice_state' must be a non-empty list of state strings.")
+        row['lattice_state'] = states
+        if missing(row.get('graph_multiplicity')):
+            row.pop('graph_multiplicity', None)
         else:
-            if 'cluster_name' not in cluster_series:
-                raise EnergeticsModelError("Missing 'cluster_name' in cluster_series.")
-            new_data = cluster_series.to_dict()
-            cluster_name = new_data.pop('cluster_name')
-
-        # Check for duplicate cluster name
-        if cluster_name in self.df.index:
-            raise EnergeticsModelError(f"Cluster '{cluster_name}' already exists in the model.")
-
-        # Parse 'lattice_state' using _parse_list_cell
-        if 'lattice_state' not in new_data:
-            raise EnergeticsModelError("Missing 'lattice_state' in new cluster data.")
-        if not isinstance(new_data['lattice_state'], list):
-            new_data['lattice_state'] = self._parse_list_cell(new_data['lattice_state'])
-
-        # Handle 'graph_multiplicity'
-        if 'graph_multiplicity' in new_data:
-            try:
-                if pd.isna(new_data['graph_multiplicity']) or new_data['graph_multiplicity'] == '':
-                    new_data['graph_multiplicity'] = None
-                else:
-                    new_data['graph_multiplicity'] = float(new_data['graph_multiplicity'])
-            except ValueError:
-                raise EnergeticsModelError(f"'graph_multiplicity' for cluster '{cluster_name}' must be numeric.")
-        else:
-            new_data['graph_multiplicity'] = None  # Set to None instead of 1
-
-        # Assign 'neighboring' and 'angles' if not present
-        for optional_col in self.OPTIONAL_COLUMNS - {'graph_multiplicity'}:
-            if optional_col not in new_data or pd.isna(new_data[optional_col]):
-                new_data[optional_col] = None
-
-        # Ensure 'graph_multiplicity' is handled correctly
-        if 'graph_multiplicity' not in new_data or pd.isna(new_data['graph_multiplicity']):
-            new_data['graph_multiplicity'] = None
-
-        # Infer each column separately so cluster energies retain a numeric dtype.
-        new_row = pd.DataFrame([new_data], index=[cluster_name])
-        if new_data['graph_multiplicity'] is None:
-            new_row['graph_multiplicity'] = float('nan')
-
-        # Validate required columns
-        missing_columns = self.REQUIRED_COLUMNS - set(new_row.columns)
-        if missing_columns:
-            raise EnergeticsModelError(f"Missing required columns in the new cluster: {missing_columns}")
-
-        temp_df = pd.concat([self.df, new_row], ignore_index=False)
-
-        # Validate the temporary DataFrame
-        try:
-            self._validate_dataframe(temp_df)
-        except EnergeticsModelError as e:
-            raise EnergeticsModelError(f"Invalid data for new cluster '{cluster_name}': {e}")
-
-        self.df = temp_df
+            row['graph_multiplicity'] = number(
+                row['graph_multiplicity'], 'graph_multiplicity', EnergeticsModelError,
+                positive=True, integer=True)
+        row['cluster_eng'] = number(row.get('cluster_eng'), 'cluster_eng', EnergeticsModelError)
+        for field in ('site_types', 'neighboring', 'angles'):
+            if missing(row.get(field)):
+                row.pop(field, None)
+            elif not isinstance(row[field], str):
+                raise EnergeticsModelError(f"'{field}' must be a string.")
+        self.df = EnergeticsModel(append_row(self.df, name, row)).df
 
     def remove_clusters(self, cluster_names: list):
         """
