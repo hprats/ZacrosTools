@@ -71,16 +71,24 @@ Here {math}`p_X` is the partial pressure in Pa, {math}`m_X` is the mass of one m
 q_{X,\rm trans2D}=A_{\rm st}\frac{2\pi m_X k_{\rm B}T}{h^2}.
 ```
 
-Zacros applies the partial pressure separately in bar. The adsorption prefactors below therefore omit {math}`p_X` and include a factor of {math}`10^5` to convert Pa⁻¹ to bar⁻¹. ZacrosTools also includes the gas molecule's electronic degeneracy {math}`g_X` (`degeneracy`, default 1) alongside its vibrational and rotational partition functions. With {math}`g_X=1`, the expressions correspond to Eqs. (12)–(15) with the pressure and activation factors separated out.
+Zacros applies the partial pressure separately in bar. The adsorption prefactors below therefore omit {math}`p_X` and include a factor of {math}`10^5` to convert Pa⁻¹ to bar⁻¹. ZacrosTools also includes the gas molecule's electronic degeneracy {math}`g_X` (`degeneracy`, default 1) alongside its vibrational and rotational partition functions. With {math}`g_X=s_0=1`, the expressions correspond to Eqs. (12)–(15) with the pressure and activation factors separated out.
+
+**Optional sticking coefficient**
+
+Omit `sticking_coefficient` or leave the CSV cell blank to use {math}`s_0=1`. For non-activated adsorption, {math}`s_0` is the probability that a molecule sticks when it strikes an available site. Zacros already accounts for site availability. For example, enter `0.2` if one in five collisions with an available site leads to adsorption.
+
+For activated adsorption, {math}`s_0` is an additional transmission factor. Using a measured sticking probability that already includes the barrier can count the activation penalty twice.
+
+ZacrosTools multiplies both prefactors by {math}`s_0` to preserve detailed balance. This changes the timescale of the reversible step while leaving `pe_ratio` and the equilibrium constant unchanged. The factor is an extension to the cited equations.
 
 **Activated adsorption** (TS modes supplied)
 
 ```{math}
 \begin{aligned}
-A_{\rm ads} &= 10^5
+A_{\rm ads} &= 10^5 s_0\,
 \frac{q_{\rm vib}^{\ddagger}}{q_{X,\rm vib}\,q_{X,\rm rot}\,q_{X,\rm trans2D}\,g_X}
 \frac{A_{\rm st}}{\sqrt{2\pi m_X k_{\rm B}T}},\\
-A_{\rm des} &= \frac{q_{\rm vib}^{\ddagger}}{q_{X^*,\rm vib}}\frac{k_{\rm B}T}{h}.
+A_{\rm des} &= s_0\,\frac{q_{\rm vib}^{\ddagger}}{q_{X^*,\rm vib}}\frac{k_{\rm B}T}{h}.
 \end{aligned}
 ```
 
@@ -88,8 +96,8 @@ A_{\rm des} &= \frac{q_{\rm vib}^{\ddagger}}{q_{X^*,\rm vib}}\frac{k_{\rm B}T}{h
 
 ```{math}
 \begin{aligned}
-A_{\rm ads} &= 10^5\frac{A_{\rm st}}{\sqrt{2\pi m_X k_{\rm B}T}},\\
-A_{\rm des} &= \frac{q_{X,\rm vib}\,q_{X,\rm rot}\,q_{X,\rm trans2D}\,g_X}{q_{X^*,\rm vib}}\frac{k_{\rm B}T}{h}.
+A_{\rm ads} &= 10^5 s_0\,\frac{A_{\rm st}}{\sqrt{2\pi m_X k_{\rm B}T}},\\
+A_{\rm des} &= s_0\,\frac{q_{X,\rm vib}\,q_{X,\rm rot}\,q_{X,\rm trans2D}\,g_X}{q_{X^*,\rm vib}}\frac{k_{\rm B}T}{h}.
 \end{aligned}
 ```
 

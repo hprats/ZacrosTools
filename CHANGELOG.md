@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+### Unreleased
+
+#### Added
+
+- Optional `sticking_coefficient` for gas steps with calculated prefactors. Both directions scale together, preserving `pe_ratio`. Missing values leave rates unchanged.
+
+#### Fixed
+
+- `ReactionModel.add_step()` now accepts `area_site` for gas steps.
+
 ### Version 2.13 — 2026-12-24
 
 #### Added

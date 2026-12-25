@@ -27,6 +27,8 @@ class ReactionModel:
         - **vib_energies_fs** (list of float): Vibrational energies for the final state (in meV). Do not include the ZPE.
 
         **Mandatory when any gas species participates (adsorption/desorption/exchange)**:
+        - **sticking_coefficient** (float, optional): Gas steps with calculated prefactors only.
+          A value in (0, 1] scales both directions. Omit for no correction.
         - **area_site** (float): Area of the adsorption site (Å²). Required whenever gas species are involved.
 
         **Mandatory for steps involving gas-phase species in the initial state**:
@@ -73,7 +75,7 @@ class ReactionModel:
     OPTIONAL_COLUMNS = {
         'site_types', 'neighboring', 'prox_factor', 'angles', 'graph_multiplicity',
         'molecule_is', 'molecule_fs', 'molecule',  # legacy 'molecule'
-        'fixed_pre_expon', 'fixed_pe_ratio'
+        'area_site', 'sticking_coefficient', 'fixed_pre_expon', 'fixed_pe_ratio'
     }
     LIST_COLUMNS = ['initial', 'final', 'vib_energies_is', 'vib_energies_fs', 'vib_energies_ts']
 
@@ -189,6 +191,9 @@ class ReactionModel:
                 f"Unknown keys in 'step_info' for step '{step_name}': {sorted(unknown)}.\n"
                 f"Allowed: {sorted(allowed)}"
             )
+
+        # Reject invalid coefficients before changing the model.
+        self._sticking_factor(step_name, step_info)
 
         # Ensure the dataframe has all allowed columns so we can assign safely
         for col in allowed:
@@ -316,6 +321,29 @@ class ReactionModel:
         if value is None or pd.isna(value):
             return []
         return str(value).split()
+
+    @classmethod
+    def _sticking_factor(cls, step, row):
+        """Validate explicit values while leaving omitted entries unset."""
+        value = row.get("sticking_coefficient")
+        if isinstance(value, str) and not value.strip():
+            return None
+        if pd.api.types.is_scalar(value) and pd.isna(value):
+            return None
+
+        label = f"Step '{step}': sticking_coefficient"
+        if not any(cls._parse_gas_species(row.get(key))
+                   for key in ("molecule_is", "molecule_fs", "molecule")):
+            raise ReactionModelError(f"{label} requires a gas-phase species.")
+        if pd.notna(row.get("fixed_pre_expon")) or pd.notna(row.get("fixed_pe_ratio")):
+            raise ReactionModelError(f"{label} cannot be combined with fixed prefactors.")
+        try:
+            factor = float(value)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise ReactionModelError(f"{label} must be a number in (0, 1].") from exc
+        if pd.api.types.is_bool(value) or not 0 < factor <= 1:
+            raise ReactionModelError(f"{label} must be a number in (0, 1].")
+        return factor
 
     def _get_gas_stoichiometry(self, row: pd.Series) -> list[tuple[str, int]]:
         """Return ordered net gas stoichiometry as ``(species, coefficient)`` pairs."""
@@ -487,6 +515,13 @@ class ReactionModel:
                         f"Column '{col}' must contain string values or NaN. Invalid: {invalid_steps}")
 
         # -----------------------
+        # Keep blank entries distinct from an explicitly supplied 1.0.
+        if "sticking_coefficient" in df.columns:
+            df["sticking_coefficient"] = pd.Series(
+                [self._sticking_factor(step, row) for step, row in df.iterrows()],
+                index=df.index, dtype=float
+            )
+
         # Defaults for optional columns
         # -----------------------
         if "graph_multiplicity" not in df.columns:
@@ -715,6 +750,13 @@ class ReactionModel:
         if proc_rev in ("activated_adsorption", "non_activated_adsorption"):
             pe_rev *= PA_TO_BAR_FACTOR
         # -----------------------------------------------------------------------------------------------
+
+        # Scale the reversible pair together to preserve detailed balance.
+        if 'sticking_coefficient' in self.df.columns:
+            factor = self._sticking_factor(step, self.df.loc[step])
+            if factor is not None:
+                pe_fwd *= factor
+                pe_rev *= factor
 
         # Apply manual scaling if applicable (both directions)
         if step in manual_scaling:

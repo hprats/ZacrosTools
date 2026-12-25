@@ -56,7 +56,7 @@ Required parameters:
 - **`pressure`** (`dict`): Partial pressures of gas species in bar, e.g., `{'CO': 1.0, 'O2': 0.001}`.
 - **`reporting_scheme`** (`dict`, *optional*): Controls how often Zacros writes snapshots, process statistics, and species counts.
 - **`stopping_criteria`** (`dict`, *optional*): Conditions to end the simulation (max steps, max time, wall time).
-- **`manual_scaling`** (`dict`, *optional*): Apply scaling factors to specific reaction steps.
+- **`manual_scaling`** (`dict`, *optional*): Apply scaling factors to specific reaction steps. For a physical sticking probability, set `sticking_coefficient` in the [reaction model](reaction_model.md). The two factors multiply, so avoid entering the same correction twice.
 - **`stiffness_scaling_algorithm`** (`str`, *optional*): Algorithm for handling stiffness scaling (`'legacy'` or `'prats2024'`).
 - **`stiffness_scalable_steps`** (`list` of `str`, *optional*): Steps that will be marked as `'stiffness_scalable'` in mechanism_input.dat. Can be provided as a list of step names or the string `'all'` to indicate that all steps
             (except those specified in `stiffness_scalable_symmetric_steps) are stiffness scalable.

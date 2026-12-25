@@ -13,6 +13,7 @@ For ZPE, lateral interactions and prefactor equations, see [From DFT energies to
 - **`vib_energies_fs`** (`list[float]`): Vibrational energies for the final state (meV).  
 - **`vib_energies_ts`** (`list[float]`, *optional*): Vibrational energies for the transition state (meV).  
   Omit or set to `[]` for non-activated adsorption/desorption. For a surface reaction with calculated prefactors, supply the real TS modes.  
+- **`sticking_coefficient`** (optional, dimensionless) accepts values in (0, 1] for steps with a gas species on either side and calculated prefactors. Omit the column entirely or leave individual cells blank for no correction (effective value 1). Leave it blank for surface-only steps and steps with fixed prefactors, even if the value would be 1. Both directions are multiplied by the same factor. See [the prefactor equations](energies_and_rates.md).
 - **`area_site`** (`float`, *optional*): Site area (Å²); required if a gas species participates.  
 - **`molecule_is`** (`str`, *optional*): Name of gas-phase molecule(s) in the initial state (only for adsorption). One or more whitespace-separated species can be provided.  
 - **`molecule_fs`** (`str`, *optional*): Name of gas-phase molecule(s) in the final state (only for desorption). One or more whitespace-separated species can be provided.
@@ -41,6 +42,7 @@ steps_data = {
     'CO_adsorption': {
         'activ_eng': 0.0,
         'area_site': 5.34,
+        'sticking_coefficient': 0.2,  # optional
         'initial': ['1 * 1'],
         'final': ['1 CO* 1'],
         'molecule_is': 'CO',
