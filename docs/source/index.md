@@ -15,9 +15,9 @@ This is why the arrangement matters. Two surfaces can have the same number of em
 ## Learn more about KMC
 
 - **Watch a lecture.** Michail Stamatakis explains the physical ideas behind KMC and how the algorithm works in [Fundamentals of Statistical Mechanics and KMC](https://zacros.org/resources/tutorials/18-stat-mech-kmc-fundamentals).
+- **Explore the field.** [Pineda and Stamatakis](https://pubs.aip.org/aip/jcp/article/156/12/120902/2840948/Kinetic-Monte-Carlo-simulations-for-heterogeneous) review applications of KMC to heterogeneous catalysis and the challenges that remain.
 - **Build a model.** [A practical guide by Andersen, Panosetti and Reuter](https://www.frontiersin.org/journals/chemistry/articles/10.3389/fchem.2019.00202/full) walks through the choices involved in a surface KMC simulation.
 - **Compare methods.** [Prats and co-workers](https://onlinelibrary.wiley.com/doi/full/10.1002/qua.25518) discuss the assumptions behind mean-field microkinetic modelling and KMC, and where each can lead you astray.
-- **Explore the field.** [Pineda and Stamatakis](https://pubs.aip.org/aip/jcp/article/156/12/120902/2840948/Kinetic-Monte-Carlo-simulations-for-heterogeneous) review applications of KMC to heterogeneous catalysis and the challenges that remain.
 
 ## What does Zacros do?
 
