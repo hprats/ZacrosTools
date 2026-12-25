@@ -59,7 +59,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Contributors
 
-- **Hector Prats** - [hector.prats@tuwien.ac.at](mailto:hector.prats@tuwien.ac.at)
+- **Hector Prats** - [hpratsga@ub.edu](mailto:hpratsga@ub.edu)
 
 ## Acknowledgements
 
