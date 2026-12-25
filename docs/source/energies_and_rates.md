@@ -51,27 +51,49 @@ With the default `prox_factor` ({math}`\omega=0.5`), a spectator-induced increas
 For each direction, {math}`k=A(T)\exp[-E^\ddagger/(k_{\rm B}T)]`. ZacrosTools evaluates {math}`A(T)` at the simulation temperature. Supply positive mode energies {math}`h\nu_i` in **meV** for all species in each state (`vib_energies_is`, `vib_energies_fs`, `vib_energies_ts`). Exclude the imaginary TS mode. For example, the IS list for CO oxidation includes modes of both adsorbed reactants. ZacrosTools treats adsorbates and bound TS modes as harmonic oscillators. The numerator below accounts for ZPE.
 
 ```{math}
-Q_{\rm vib}=\prod_i
+q_{\rm vib}=\prod_i
 \frac{\exp[-h\nu_i/(2k_{\rm B}T)]}{1-\exp[-h\nu_i/(k_{\rm B}T)]}.
 ```
 
-For a surface reaction, the forward prefactor is {math}`(k_{\rm B}T/h)Q_{\rm TS}/Q_{\rm IS}`. For the reverse direction, replace {math}`Q_{\rm IS}` with {math}`Q_{\rm FS}`. Here each {math}`Q` contains only vibrations.
+For a surface reaction, the forward prefactor is {math}`(k_{\rm B}T/h)q_{\rm vib}^{\ddagger}/q_{\rm IS,vib}`. For the reverse direction, replace {math}`q_{\rm IS,vib}` with {math}`q_{\rm FS,vib}`. The superscript {math}`\ddagger` denotes the transition state.
 
-For adsorption of an ideal-gas molecule of mass {math}`m` on a vacant site of area {math}`S` (`area_site` in Å²), ZacrosTools uses the following quantities in SI units.
+### Adsorption and desorption
+
+For {math}`X_{\rm (gas)} + * \rightleftharpoons X^*`, the number of collisions per second with a vacant site is given by the collision term in Eqs. (12) and (14) of the Supplementary Material cited below,
 
 ```{math}
-J=\frac{S}{\sqrt{2\pi m k_{\rm B}T}},\qquad
-Q_g=\frac{2\pi m k_{\rm B}T S}{h^2}\,Q_{\rm rot} Q_{\rm vib,gas}\,g_{\rm elec}.
+\frac{p_X A_{\rm st}}{\sqrt{2\pi m_X k_{\rm B}T}}.
 ```
 
-The collision flux accounts for motion normal to the surface. {math}`Q_g` includes parallel translation, rigid rotation, molecular vibrations and electronic degeneracy (`degeneracy`, default 1). Let {math}`Q_*` denote the adsorbed state's vibrational partition function.
+Here {math}`p_X` is the partial pressure in Pa, {math}`m_X` is the mass of one molecule in kg and {math}`A_{\rm st}` is the effective site area in m² (enter `area_site` in Å²). Translation parallel to the surface contributes the two-dimensional partition function (Eq. 6),
 
-| Model | Adsorption prefactor (bar⁻¹ s⁻¹) | Desorption prefactor (s⁻¹) |
-|---|---|---|
-| Activated, with TS modes | {math}`10^5 J Q_{\rm TS}/Q_g` | {math}`(k_{\rm B}T/h)Q_{\rm TS}/Q_*` |
-| Non-activated, `vib_energies_ts=[]` | {math}`10^5 J` | {math}`(k_{\rm B}T/h)Q_g/Q_*` |
+```{math}
+q_{X,\rm trans2D}=A_{\rm st}\frac{2\pi m_X k_{\rm B}T}{h^2}.
+```
 
-The factor {math}`10^5` converts from Pa⁻¹ to bar⁻¹. Zacros multiplies the adsorption rate coefficient by the partial pressure in bar. A gas reactant also contributes its vibrational modes to the IS list. The TS list selects the prefactor model independently of `activ_eng`.
+Zacros applies the partial pressure separately in bar. The adsorption prefactors below therefore omit {math}`p_X` and include a factor of {math}`10^5` to convert Pa⁻¹ to bar⁻¹. ZacrosTools also includes the gas molecule's electronic degeneracy {math}`g_X` (`degeneracy`, default 1) alongside its vibrational and rotational partition functions. With {math}`g_X=1`, the expressions correspond to Eqs. (12)–(15) with the pressure and activation factors separated out.
+
+**Activated adsorption** (TS modes supplied)
+
+```{math}
+\begin{aligned}
+A_{\rm ads} &= 10^5
+\frac{q_{\rm vib}^{\ddagger}}{q_{X,\rm vib}\,q_{X,\rm rot}\,q_{X,\rm trans2D}\,g_X}
+\frac{A_{\rm st}}{\sqrt{2\pi m_X k_{\rm B}T}},\\
+A_{\rm des} &= \frac{q_{\rm vib}^{\ddagger}}{q_{X^*,\rm vib}}\frac{k_{\rm B}T}{h}.
+\end{aligned}
+```
+
+**Non-activated adsorption** (`vib_energies_ts=[]`)
+
+```{math}
+\begin{aligned}
+A_{\rm ads} &= 10^5\frac{A_{\rm st}}{\sqrt{2\pi m_X k_{\rm B}T}},\\
+A_{\rm des} &= \frac{q_{X,\rm vib}\,q_{X,\rm rot}\,q_{X,\rm trans2D}\,g_X}{q_{X^*,\rm vib}}\frac{k_{\rm B}T}{h}.
+\end{aligned}
+```
+
+In both cases, {math}`A_{\rm ads}` is in bar⁻¹ s⁻¹ and {math}`A_{\rm des}` is in s⁻¹. Include the gas molecule's vibrational modes in `vib_energies_is`. The TS list selects the prefactor model independently of `activ_eng`.
 
 ZacrosTools writes the forward prefactor as `pre_expon` and the forward-to-reverse ratio as `pe_ratio`. Manual scaling and division by `graph_multiplicity` leave the ratio unchanged. Supplying `fixed_pre_expon` and `fixed_pe_ratio` bypasses this calculation.
 
