@@ -1,17 +1,17 @@
-# 5. Assembling the KMC Model and Writing the Input Files
+# Write the Zacros input files
 
-The `KMCModel` class represents the complete KMC simulation model for Zacros.
+Once you have described the surface, gas, energies and reactions, combine them in a `KMCModel`. You can reuse this model at different temperatures and pressures. Choose a separate folder for each set of conditions.
 
-#### Properties
+## Model inputs
 
 1. **`GasModel`**: Contains gas-phase species definitions, including their molecular weights and energies.
 2. **`ReactionModel`**: Details elementary reaction steps, including initial/final states, activation energies, and vibrational energies.
 3. **`EnergeticsModel`**: Lists clusters and their energies, reflecting the cluster expansion used for energy calculations.
 4. **`LatticeModel`**: Describes the lattice structure, site types, and spatial arrangement of sites.
 
-#### How to create the KMC Model
+## Combine the four models
 
-Create it in the same way as shown in the example below.
+This example assumes you have already prepared the three CSV files shown below. To start without any CSV files, follow [the CO adsorption example](first_model.md).
 
 ```python
 from zacrostools.kmc_model import KMCModel
@@ -44,13 +44,12 @@ kmc_model = KMCModel(
 )
 ```
 
----
-
-#### Writing the input files
+## Writing the input files
 
 Once the `KMCModel` is created, you can generate the Zacros input files by calling the `create_job_dir` method. 
 
-Required parameters:
+The main settings are listed below.
+
 - **`job_path`** (`str`): Directory where the input files will be written.
 - **`temperature`** (`float` or `int`): Simulation temperature in Kelvin.
 - **`pressure`** (`dict`): Partial pressures of gas species in bar, e.g., `{'CO': 1.0, 'O2': 0.001}`.
@@ -59,14 +58,14 @@ Required parameters:
 - **`manual_scaling`** (`dict`, *optional*): Apply scaling factors to specific reaction steps. For a physical sticking probability, set `sticking_coefficient` in the [reaction model](reaction_model.md). The two factors multiply, so avoid entering the same correction twice.
 - **`stiffness_scaling_algorithm`** (`str`, *optional*): Algorithm for handling stiffness scaling (`'legacy'` or `'prats2024'`).
 - **`stiffness_scalable_steps`** (`list` of `str`, *optional*): Steps that will be marked as `'stiffness_scalable'` in mechanism_input.dat. Can be provided as a list of step names or the string `'all'` to indicate that all steps
-            (except those specified in `stiffness_scalable_symmetric_steps) are stiffness scalable.
+            (except those specified in `stiffness_scalable_symmetric_steps`) are stiffness scalable.
 - **`stiffness_scalable_symmetric_steps`**: (`list` of `str`, *optional*): Steps that will be marked as `'stiffness_scalable_symmetric'` in `mechanism_input.dat`
 - **`stiffness_scaling_tags`** (`dict`, *optional*): Parameters controlling the dynamic scaling algorithm.
 - **`sig_figs_energies`** (`int`, *optional*): Significant figures for energies written to input files.
 - **`sig_figs_pe`** (`int`, *optional*): Significant figures for pre-exponential factors.
 - **`sig_figs_lattice`** (`int`, *optional*): Significant figures for coordinates.
 - **`random_seed`** (`int`, *optional*): Seed for Zacros's random number generator.
-- **`version`** (`float` or `int`, *optional*): The Zacros version. Can be a single integer (e.g. 4) or float (e.g. 4.2 or 5.1). Default is 5.0.
+- **`version`** (optional) selects the Zacros version. The default is `"5.0"`. Use a string such as `"4.0"` to match your installation. Symmetric stiffness scaling requires Zacros 5.0 or later and `stiffness_scaling_algorithm="prats2024"`.
 
 ```python
 kmc_model.create_job_dir(
@@ -92,7 +91,9 @@ kmc_model.create_job_dir(
 
 The specified directory (`kmc_simulation`) will be created, containing all four Zacros input files.
 
-#### Looping over pressure and temperature values
+## Vary pressure and temperature
+
+The loop below prepares 48 folders for three temperatures and 16 gas mixtures. Run Zacros in each folder before [comparing the results](plotting_heatmaps.md).
 
 ```python
 for temperature in [600, 700, 800]: # in K
@@ -112,4 +113,3 @@ for temperature in [600, 700, 800]: # in K
                     'wall_time': 250000}
             )
 ```
----

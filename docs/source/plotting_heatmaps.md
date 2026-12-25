@@ -1,9 +1,11 @@
-# Plotting heatmaps
+# Compare simulations with heatmaps
 
-The following specialized functions are available to generate heatmap plots from large parameter scans:
+A heatmap shows one result from each simulation as a colour. For example, vary the pressures of methane and carbon dioxide along the two axes and use colour to show how quickly CO forms. Compare runs over equivalent time windows and check that each one has settled before interpreting a trend.
+
+Choose a function for the quantity you want to compare.
 
 - `plot_tof` – Turnover frequency of a gas-phase species
-- `plot_dtof` – Difference in TOF w.r.t. a reference scan (absolute or relative)
+- `plot_dtof` – Difference in TOF relative to a reference scan (absolute or relative)
 - `plot_selectivity` – Selectivity (%) of a main product vs side products
 - `plot_coverage` – Coverage (%) of surface species on a site type (or total coverage)
 - `plot_phasediagram` – Dominant surface species phase map
@@ -11,7 +13,7 @@ The following specialized functions are available to generate heatmap plots from
 - `plot_energyslope` – Energy slope (|dE/d(step)| per area per step)
 - `plot_issues` – Yes/No map of runs with detected issues
 
-#### Common parameters
+## Common parameters
 
 These following parameters are available in most heatmap types:
 - **`ax`** (`matplotlib.axes.Axes`): Matplotlib axis to draw on.
@@ -25,9 +27,7 @@ These following parameters are available in most heatmap types:
 - **`range_type`** (`str`, *optional*): `'time'` for simulated time windows or `'nevents'` for number-of-events windows (default = `'time'`).
 - **`weights`** (`str`, *optional*): Averaging weights passed to `KMCOutput`. Possible values: `'time'`, `'events'`, or `None` (default = `'None'`).
 
----
-
-#### TOF
+## Turnover frequency (TOF)
 
 Parameters specific to `plot_tof`:
 - **`gas_spec`** (`str`): Gas species key (e.g., `'H2'`, `'CO'`).
@@ -62,8 +62,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/tof_heatmap.png?raw=true" alt="TOF heatmap" width="500"/> </div>
 
-
-#### TOF difference 
+## Difference in turnover frequency 
 
 Parameters specific to `plot_dtof`:
 - **`difference_type`** (`str`):  
@@ -104,7 +103,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/dtof_heatmap.png?raw=true" alt="∆TOF heatmap" width="500"/> </div>
 
-#### Selectivity
+## Selectivity
 
 Parameters specific to `plot_selectivity`:
 - **`main_product`** (`str`) and **`side_products`** (`list[str]`, required).
@@ -137,7 +136,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/selectivity_heatmap.png?raw=true" alt="Selectivity heatmap" width="500"/> </div>
 
-#### Coverage
+## Coverage
 
 Parameters specific to `plot_coverage`:
 - **`surf_spec`** (`str` or `list`): Surface species for which coverage is calculated. Use `'all'` to plot total coverage.
@@ -169,7 +168,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/coverage_heatmap.png?raw=true" alt="Coverage heatmap" width="500"/> </div>
 
-#### Phase diagram
+## Phase diagram
 
 Parameters specific to `plot_phasediagram`:
 - **`site_type`** (`str`, *optional*): Site type to consider (default = `'StTp1'`).
@@ -214,7 +213,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/phasediagram_heatmap.png?raw=true" alt="Phase diagram heatmap" width="500"/> </div>
 
-#### Final time
+## Final time
 
 Parameters specific to `plot_finaltime`:
 - **`levels`** (`list` or `ndarray`, *optional*): Contour levels to use in the plot.
@@ -242,7 +241,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/finaltime_heatmap.png?raw=true" alt="Final time heatmap" width="500"/> </div>
 
-#### Energy slope
+## Energy slope
 
 Parameters specific to `plot_energyslope`:
 - **`levels`** (`list` or `ndarray`, *optional*): Contour levels to use in the plot.
@@ -269,7 +268,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/energyslope_heatmap.png?raw=true" alt="Energy slope heatmap" width="500"/> </div>
 
-#### Issues
+## Issues
 
 Parameters specific to `plot_issues`:
 - **`energy_slope_thr`** (`float`, *optional*): Absolute energy-slope threshold (default = `5.0e-10`).
@@ -300,9 +299,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/issues_heatmap.png?raw=true" alt="Issues heatmap" width="500"/> </div>
 
----
-
-#### Building a multi-panel figure
+## Building a multi-panel figure
 
 You can combine multiple heatmaps into a single figure. Below is a compact example with 4 rows × 3 columns using a common scan and consistent analysis window.
 
@@ -403,9 +400,7 @@ plt.show()
   <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/multiple_heatmaps.png?raw=true" alt="Multiple heatmaps" width="700"/> 
 </div>
 
----
-
-#### Customizing text sizes and colorbars
+## Customizing text sizes and colorbars
 
 You can adjust tick sizes, label fonts, and title placement using standard Matplotlib APIs. Example for a single TOF subplot:
 
@@ -448,5 +443,3 @@ plt.show()
 <div style="text-align: center;"> 
   <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/tof_heatmap_custom.png?raw=true" alt="TOF heatmap custom" width="500"/>
 </div>
-
----

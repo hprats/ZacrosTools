@@ -1,24 +1,9 @@
-# 4. Creating the Lattice Model
+# Choose a lattice
 
-The `LatticeModel` represents the lattice structure on which adsorbates can bind, and supports different lattice types:
+The lattice tells Zacros where molecules can bind and which sites are neighbours. Start with a built-in lattice if all sites are equivalent. If your surface has several kinds of sites, describe a small repeating unit called a **periodic cell**.
+## Create a lattice
 
-- **`default_choice`**: Predefined lattice structures (e.g., triangular, rectangular or hexagonal).
-- **`periodic_cell`**: Custom periodic unit cells with specified cell vectors and sites.
-- **`explicit`**: Explicitly defined lattice structures (not yet implemented).
-
-#### Allowed lattice types
-
-- `'default_choice'`
-- `'periodic_cell'`
-- `'explicit'` (Note: As per the current implementation, `'explicit'` is not yet supported.)
-
----
-
-#### How to create it
-
-There are three primary ways to create a `LatticeModel`, as detailed below.
-
-##### Using a default lattice
+### Using a default lattice
 
 This method allows you to select from predefined lattice types and specify basic parameters. 
 
@@ -39,7 +24,7 @@ lattice_model = LatticeModel(
 )
 ```
 
-##### Defining a custom periodic cell
+### Defining a custom periodic cell
 
 This method allows you to define a custom lattice by specifying the unit cell vectors, site types, and neighboring structures.
 
@@ -124,7 +109,7 @@ lattice_model = LatticeModel(
 )
 ```
 
-##### Loading from an existing lattice input file
+### Loading from an existing lattice input file
 
 This method allows you to create a `LatticeModel` by reading a previously created `lattice_input.dat` file. This is particularly useful when you want to reuse lattice configurations or when the lattice file was provided by another user.
 
@@ -143,10 +128,7 @@ Notes for this method:
 - If the lattice type is `'explicit'`, a `LatticeModelError` will be raised as this type is not yet supported.
 - Ignores any content outside the `lattice` block.
 
-
----
-
-#### Repeating the `LatticeModel`
+## Repeating the `LatticeModel`
 
 You can expand the unit cell by repeating it along the cell vectors.
 
@@ -159,7 +141,7 @@ Required parameters:
 lattice_model.repeat_lattice_model(a=2, b=3)
 ```
 
-#### Removing a site
+## Removing a site
 
 You can remove a specific site based on its coordinates.
 
@@ -172,7 +154,7 @@ Required parameters:
 lattice_model.remove_site(direct_coords=(0.5, 0.5))
 ```
 
-#### Changing the site type
+## Changing the site type
 
 Required parameters:
 - **`direct_coords`** (`Tuple[float, float]`): The direct coordinates of the site.
@@ -184,9 +166,7 @@ Required parameters:
 lattice_model.change_site_type(direct_coords=(0.0, 0.0), new_site_type='B')
 ```
 
----
-
-#### Writing the `lattice_input.dat` file
+## Writing the `lattice_input.dat` file
 
 The `LatticeModel` can generate the `lattice_input.dat` file required by Zacros.
 
@@ -194,15 +174,12 @@ Required parameters:
 - **`output_dir`** (`str` or `Path`): Directory where the file will be written.
 - **`sig_figs`** (`int`, optional): Number of significant figures for numerical values.
 
-
 ```python
 # Write the lattice_input.dat file to the specified directory
 lattice_model.write_lattice_input(output_dir='kmc_simulation', sig_figs=3)
 ```
 
----
-
-#### Full example
+## Full example
 
 This example shows how to create a lattice model for a Pt4 cluster supported on a HfC(001) surface, as described in the image below:
 
@@ -235,5 +212,3 @@ lattice_model.copies = [3, 3]
 # Write the lattice_input.dat file in a folder named 'PtHfC'
 lattice_model.write_lattice_input(output_dir='PtHfC')
 ```
-
----

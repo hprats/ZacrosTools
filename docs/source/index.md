@@ -1,95 +1,81 @@
-<header style="text-align: center; padding: 20px;">
-    <img src="https://github.com/hprats/ZacrosTools/blob/main/docs/images/logo_without_background.png?raw=true" alt="ZacrosTools Logo" width="200"/>
-</header>
+# ZacrosTools
 
-# Welcome to the ZacrosTools documentation
+Why does a catalyst sometimes become less active when you increase the pressure of a reactant? One possibility is that the reactant covers so much of the surface that there is little room left for anything else. A kinetic Monte Carlo simulation lets you follow how this happens, one event at a time.
 
-[![PyPI](https://img.shields.io/pypi/v/zacrostools)](https://pypi.org/project/zacrostools/)
-[![License](https://img.shields.io/github/license/hprats/ZacrosTools)](https://github.com/hprats/ZacrosTools/blob/main/LICENSE)
-[![DOI](https://zenodo.org/badge/DOI/10.1021/acs.jpca.5c02802.svg)](https://doi.org/10.1021/acs.jpca.5c02802)
-[![CI](https://github.com/hprats/ZacrosTools/actions/workflows/ci.yml/badge.svg)](https://github.com/hprats/ZacrosTools/actions/workflows/ci.yml)
+## What is kinetic Monte Carlo?
 
-ZacrosTools is a versatile toolkit designed to simplify the preparation and analysis of Kinetic Monte Carlo (KMC) simulations with **[Zacros](https://zacros.org/)**.
+Imagine carbon monoxide (CO) and oxygen reacting on a metal surface. We can describe the surface as a set of places called **sites**. A molecule that binds to the surface is called an **adsorbate**. We write `*` for an empty site and `CO*` for an adsorbed CO molecule.
 
-## Key features 
+In a simple model, CO can land on one empty site. An oxygen molecule needs two neighbouring empty sites to split into two oxygen atoms. When an adsorbed CO molecule and an oxygen atom are neighbours, they can react to form CO₂ and leave two sites free.
 
-- **Automatize the creation of Zacros input files**
-- **Perform scans over different pressures and temperatures**
-- **Quickly read, analyze, and process Zacros output files**
-- **Easily plot heatmaps from the simulation results**
-- **Extensive documentation with detailed examples to help users get started**
+**Kinetic Monte Carlo (KMC)** tracks which events are possible in the current arrangement. Each possible event has a rate. The simulation uses these rates to choose the next event at random and determine how much simulated time passes. It then updates the surface and repeats the process.
 
-<div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/multiple_heatmaps.png?raw=true" alt="Multiple heatmaps" width="700"/> </div>
+This is why the arrangement matters. Two surfaces can have the same number of empty sites, yet only one may have an adjacent pair where oxygen can adsorb. By following many events, you can measure how much of the surface is occupied (**coverage**) and how quickly products form.
 
-## How to cite
+## Learn more about KMC
 
-If you use **ZacrosTools** in your research, please cite:
+- **Watch a lecture.** Michail Stamatakis explains the physical ideas behind KMC and how the algorithm works in [Fundamentals of Statistical Mechanics and KMC](https://zacros.org/resources/tutorials/18-stat-mech-kmc-fundamentals).
+- **Build a model.** [A practical guide by Andersen, Panosetti and Reuter](https://www.frontiersin.org/journals/chemistry/articles/10.3389/fchem.2019.00202/full) walks through the choices involved in a surface KMC simulation.
+- **Compare methods.** [Prats and co-workers](https://onlinelibrary.wiley.com/doi/full/10.1002/qua.25518) discuss the assumptions behind mean-field microkinetic modelling and KMC, and where each can lead you astray.
+- **Explore the field.** [Pineda and Stamatakis](https://pubs.aip.org/aip/jcp/article/156/12/120902/2840948/Kinetic-Monte-Carlo-simulations-for-heterogeneous) review applications of KMC to heterogeneous catalysis and the challenges that remain.
 
-> Prats, H. ZacrosTools: A Python Library for Automated Preparation, Analysis, and Visualization of Kinetic Monte Carlo Simulations with Zacros. *J. Phys. Chem. A* **2025**, *129*, 6608–6614. DOI: [10.1021/acs.jpca.5c02802](https://doi.org/10.1021/acs.jpca.5c02802)
+## What does Zacros do?
 
+[Zacros](https://zacros.org/) runs the simulation. It uses the [graph-theoretical KMC framework developed by Stamatakis and Vlachos](https://pubs.aip.org/aip/jcp/article-abstract/134/21/214115/189436/A-graph-theoretical-kinetic-Monte-Carlo-framework?redirectedFrom=fulltext).
 
-## Installation 
+Think of the surface as a drawing made of dots and lines. Each dot represents a site and each line connects two neighbours. This graph is the **lattice**. Zacros also uses graphs to describe how adsorbates occupy sites and the local patterns required for reactions. For example, it can find every pair of connected sites occupied by CO and O where CO₂ could form.
 
-ZacrosTools is available on PyPI and can be installed using `pip`:
+To run your own simulations, [obtain Zacros from Oxford University Innovation](https://process.innovation.ox.ac.uk/software/p/24166/zacros---commercial-use/1).
 
-```bash
-pip install zacrostools
-```
+## What can I do with ZacrosTools?
 
-Prerequisites:
-- **Python 3.8 or higher**
-- NumPy, pandas, SciPy, Matplotlib and packaging (installed automatically by pip)
+ZacrosTools is a Python library that helps you prepare simulations and understand the results. You can install it separately and work with existing output files even if you do not have Zacros.
 
-Alternatively, the latest development version can be installed from GitHub as follows:
+| I want to… | Start here |
+|---|---|
+| Try ZacrosTools for the first time | [Install it and plot a sample result](getting_started.md) |
+| Prepare a simulation | [Create four input files for CO adsorption](first_model.md) |
+| Use energies from electronic structure calculations | [Choose energies and calculate rates](energies_and_rates.md) |
+| Run a series of calculations at different pressures or temperatures | [Write input files](writing_input_files.md) |
+| Find out what formed and how fast | [Read the output](reading_output_files.md) and [plot one simulation](plotting_single_simulation.md) |
+| Compare many simulations | [Plot heatmaps](plotting_heatmaps.md) |
 
-```bash
-git clone https://github.com/hprats/ZacrosTools.git
-cd ZacrosTools
-pip install .
-```
-
-## Recent changes
-
-### Version 2.13 — 2026-12-24
-
-- Generate gas-free and vacuum simulations, including feeds with zero partial pressures.
-- Select a target Zacros version with `create_job_dir(version="4.0", ...)`. The default is 5.0. Legacy stiffness scaling is available from 2.0. Symmetric steps require explicit `stiffness_scaling_algorithm='prats2024'` and Zacros 5.0 or later. Use `upscaling_limit` in place of the obsolete `upscaling_factor`.
-- Use the same inclusive analysis window rules for species numbers and process statistics. Percentages refer to the last recorded time or event count in each file.
-- Inspect `KMCOutput.ambiguous_site_types` when multiple binding modes prevent a unique assignment of site-specific coverages. Overall coverages remain available.
-
-**Reanalysing existing simulations.** Time-weighted coverages and energies now use the state at the start of each recorded interval. Results may change, especially for uneven sampling. TOFs and total production are reported as `NaN` when fewer than two distinct times are available. Widen the analysis window or increase the reporting frequency in future simulations.
-
-Full details are available in the [ZacrosTools CHANGELOG](https://github.com/hprats/ZacrosTools/blob/main/CHANGELOG.md).
-
-## What's next
-
-We plan to continue improving ZacrosTools with additional features, optimizations, and support for more advanced Zacros functionalities. Contributions are welcome!
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](https://github.com/hprats/ZacrosTools/blob/main/LICENSE) file for details.
-
-## Contributors
-
-- **Hector Prats** - [hpratsga@ub.edu](mailto:hpratsga@ub.edu)
-
-## Acknowledgements
-
-- **Zeyu Wu**: for testing the library and reporting bugs
+The sidebar groups the detailed guides by task. If you are new to KMC, start with the first two examples and use the model pages as a reference.
 
 ```{eval-rst}
 .. toctree::
-   :maxdepth: 2
-   :caption: Contents
+   :caption: Getting started
+   :maxdepth: 1
+   :hidden:
 
-   citation.md
-   gas_model.md
-   energetics_model.md
-   reaction_model.md
-   energies_and_rates.md
-   lattice_model.md
-   writing_input_files.md
-   reading_output_files.md
-   plotting_single_simulation.md
-   plotting_heatmaps.md
+   getting_started
+   first_model
+
+.. toctree::
+   :caption: Prepare a simulation
+   :maxdepth: 1
+   :hidden:
+
+   lattice_model
+   gas_model
+   energetics_model
+   reaction_model
+   energies_and_rates
+   writing_input_files
+
+.. toctree::
+   :caption: Analyse results
+   :maxdepth: 1
+   :hidden:
+
+   reading_output_files
+   plotting_single_simulation
+   plotting_heatmaps
+
+.. toctree::
+   :caption: About
+   :maxdepth: 1
+   :hidden:
+
+   citation
 ```

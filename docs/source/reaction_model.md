@@ -1,10 +1,10 @@
-# 3. Creating the Reaction Model
+# Define the elementary steps
 
-The `ReactionModel` stores information about each elementary reaction step. 
+An **elementary step** is one change that can happen on the surface. For example, a molecule can move to a neighbouring empty site. `ReactionModel` describes what must be present before the move, what changes and how fast the step can occur. Use `*` for a vacancy and keep the sites in the same order in the initial and final states.
 
 For ZPE, lateral interactions and prefactor equations, see [From DFT energies to rate constants](energies_and_rates.md).
 
-#### Properties
+## Model inputs
 
 - **`initial`** (`list[str]`): Initial configuration (e.g., `['1 CO* 1', '2 * 1']`).  
 - **`final`** (`list[str]`): Final configuration (e.g., `['1 C* 1', '2 O* 1']`).  
@@ -30,10 +30,9 @@ For ZPE, lateral interactions and prefactor equations, see [From DFT energies to
 
 > **Deprecation note:** The old **`molecule`** column is deprecated and treated as `molecule_is` with a warning.
 
+## Create the model
 
-#### How to create it
-
-You can provide a dictionary where each key is a cluster name and each value is a dictionary of elementary step properties:
+Use a dictionary with one entry per elementary step. Each key is the step name.
 
 ```python
 from zacrostools.reaction_model import ReactionModel
@@ -108,9 +107,7 @@ df = pd.read_csv("reactions_data.csv")  # or create dataframe directly
 reaction_model = ReactionModel.from_df(df)
 ```
 
----
-
-#### Adding and removing steps
+## Adding and removing steps
 
 Pass a dictionary with a unique, non-empty `step_name` to `add_step()`. The initial and final lists must describe the same number of sites. Include vacant sites explicitly. A step involving gas on either side requires a positive `area_site`. The `sticking_coefficient` remains optional.
 
@@ -138,9 +135,7 @@ steps_to_remove = ['O_diffusion']
 reaction_model.remove_steps(steps_to_remove)
 ```
 
----
-
-#### Writing the `mechanism_input.dat` file
+## Writing the `mechanism_input.dat` file
 
 The `ReactionModel` can generate the `mechanism_input.dat` file required by Zacros.
 
@@ -167,9 +162,7 @@ reaction_model.write_mechanism_input(
 )
 ```
 
----
-
-#### Accessing reaction data
+## Accessing reaction data
 
 The reaction steps data is stored internally as a Pandas DataFrame, accessible via the `df` attribute.
 
@@ -177,9 +170,7 @@ The reaction steps data is stored internally as a Pandas DataFrame, accessible v
 print(reaction_model.df)
 ```
 
----
-
-#### Full example
+## Full example
 
 Below is a complete example demonstrating the creation and modification of a `ReactionModel`:
 
@@ -222,7 +213,6 @@ reaction_model.add_step(step_info={
         'vib_energies_fs': [240.497, 82.738, 60.133, 60.080, 7.272, 6.553],
     })
 
-
 # Remove an existing step
 reaction_model.remove_steps(['CO_diffusion'])
 
@@ -239,9 +229,7 @@ reaction_model.write_mechanism_input(
 print(reaction_model.df)
 ```
 
----
-
-#### Fixing pre-exponential factors
+## Fixing pre-exponential factors
 
 By default, `ReactionModel` computes the forward pre-exponential factor (`pre_expon`) and the pre-exponential ratio (`pe_ratio`) from statistical mechanics.  
 However, in some cases you may want to **fix these values explicitly** (for both forward and reverse directions). This can be done by providing two optional parameters:

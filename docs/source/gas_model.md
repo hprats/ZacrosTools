@@ -1,10 +1,10 @@
-# 1. Creating the Gas Model
+# Define the gas species
 
-The `GasModel` contains the information about each gas-phase molecule involved in the simulation.
+Which atoms and molecules can enter or leave the surface? List each one in `GasModel`, including products that are absent from the feed. For example, use `CO` for carbon monoxide in the gas. Describe adsorbed `CO*` in the surface model. Set the partial pressures later, when you [write the input files](writing_input_files.md).
 
 For energy references and the ideal-gas partition function, see [From DFT energies to rate constants](energies_and_rates.md).
 
-#### Properties
+## Model inputs
 
 - **`type`** (`str`): Molecular type — `'linear'`, `'non_linear'` or `'monoatomic'`.
 - **`gas_energy`** (`float`): Formation energy (eV).
@@ -21,7 +21,7 @@ There are several ways to create a `GasModel` instance:
 2. **From a CSV file**
 3. **From a Pandas DataFrame**
 
-#### How to create it
+## Create the model
 
 You can create a `GasModel` by providing a dictionary where each key is a species name and each value is a dictionary of properties:
 
@@ -76,9 +76,7 @@ df = pd.read_csv("gas_data.csv")  # or create dataframe directly
 gas_model = GasModel.from_df(df)
 ```
 
----
-
-#### Adding and removing gas-phase species
+## Adding and removing gas-phase species
 
 To add a gas-phase species, pass a dictionary (`species_info`) or a pandas Series (`species_series`) with a unique `species_name`.
 
@@ -101,18 +99,15 @@ To remove one or more gas-phase species, pass a list of names.
 gas_model.remove_gas_species(['N2'])
 ```
 
----
-
-#### Accessing gas-phase data
+## Accessing gas-phase data
 
 The gas species data is stored internally as a Pandas DataFrame, accessible via the `df` attribute.
 
 ```python
 print(gas_model.df)
 ```
----
 
-#### Full example
+## Full example
 
 Below is a complete example demonstrating the creation and modification of a `GasModel`:
 
@@ -159,5 +154,3 @@ gas_model.remove_gas_species(['O2'])
 # Access the DataFrame
 print(gas_model.df)
 ```
-
----

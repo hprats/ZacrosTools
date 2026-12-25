@@ -1,8 +1,8 @@
-# Plotting single simulation results
+# Plot one simulation
 
-There are several ways to visualize results from a single KMC simulation. This section shows some examples
+Start with coverage over time. If the surface is still filling up, averaging over the whole run can give a misleading picture. Then check which products form and which events occur most often. The examples below use folders from the [methane reforming example](https://github.com/hprats/ZacrosTools/tree/main/examples/DRM_on_PtHfC).
 
-#### Surface coverage vs simulated time
+## Surface coverage vs simulated time
 
 ```python
 import matplotlib.pyplot as plt
@@ -67,9 +67,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/coverage_per_sitetype.png?raw=true" alt="Coverage per site type" width="700"/> </div>
 
----
-
-#### Number of molecules produced
+## Number of molecules produced
 
 This example demonstrates how to plot the number of molecules produced over time for different gas-phase species in a single KMC simulation.
 
@@ -99,9 +97,7 @@ plt.show()
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/molecules_produced.png?raw=true" alt="Molecules produced" width="500"/> </div>
 
----
-
-#### Event frequencies
+## Event frequencies
 
 The `procstat_output.txt` file records statistics on all elementary events during the simulation. Analyzing it reveals the frequency of each event type within a chosen time range. The example below shows how to plot these event frequencies:
 
@@ -218,18 +214,18 @@ plt.savefig('event_frequencies_grouping.png', dpi=300, bbox_inches='tight', tran
 plt.show()
 ```
 
-In this example, events are grouped for clearer visualization. Additionally, by setting `hide_diffusion_steps` to `True`, diffusion steps can be filtered out, making it easier to focus on specific reaction events. The dynamic figure sizing and grouping enable a much more manageable and interpretable plot, especially for complex reaction networks.
+Group related events to compare reaction pathways. Set `hide_diffusion_steps=True` to leave diffusion out of the plot.
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/event_frequencies_grouping.png?raw=true" alt="Stiffness coefficients" width="700"/> </div>
 
-#### Stiffness scaling coefficients
+## Stiffness scaling coefficients
 
-Only if stiffness scaling has been applied. 
+Use this plot if you enabled stiffness scaling. A coefficient below one means that Zacros slowed down a fast step to help the simulation reach longer times. 
 
 ```python
 import numpy as np
 import matplotlib.pyplot as plt
-from zacrostools.kmc_output import parse_general_output_file
+from zacrostools.general_output import parse_general_output_file
 
 data = parse_general_output_file(
     output_file="simulation_results/CH4_5.179e-04#CO2_6.105e-04/general_output.txt",
@@ -265,5 +261,3 @@ plt.show()
 Note: The `parse_general_output_file` function extracts stiffness scaling coefficients from the general output file of a simulation. After filtering out steps that do not change (remain at a factor of 1.0), the code creates a step plot showing how the coefficients evolve over time. 
 
 <div style="text-align: center;"> <img src="https://github.com/hprats/ZacrosTools/blob/main/examples/DRM_on_PtHfC/stiffness_coefficients.png?raw=true" alt="Stiffness coefficients" width="600"/> </div>
-
----

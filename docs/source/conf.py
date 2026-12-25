@@ -3,7 +3,7 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath('../..'))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
 
 # -- Project information -----------------------------------------------------
 
@@ -24,13 +24,13 @@ extensions = [
     'sphinx.ext.viewcode'
 ]
 
-templates_path = ['_templates']
+templates_path = []
 exclude_patterns = []
 
 # -- Options for HTML output -------------------------------------------------
 
 html_theme = 'sphinx_rtd_theme'
-html_static_path = ['_static']
+html_static_path = []
 
 # Add the following lines to set the logo
 html_logo = "../images/logo_without_background.png"  # Path relative to the _static directory

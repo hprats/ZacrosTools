@@ -1,10 +1,10 @@
-# 2. Creating the Energetics Model
+# Describe the energy of the surface
 
-The `EnergeticsModel` stores information about each cluster included in the cluster expansion.
+A **cluster** is a pattern of occupied or empty sites. A single CO molecule is one example. Two CO molecules on neighbouring sites form another. `EnergeticsModel` assigns an energy to each pattern. Zacros adds up the contributions of all matching patterns to find the surface energy. This is called a **cluster expansion**.
 
 For a worked example of single-body and pair energies, see [From DFT energies to rate constants](energies_and_rates.md).
 
-#### Properties
+## Model inputs
 
 - **`cluster_eng`** (`float`): Cluster expansion coefficient (eV). For a pair, enter the interaction energy.  
 - **`lattice_state`** (`list[str]`): Cluster configuration (e.g., `['1 CO* 1', '2 CO* 1']`).  
@@ -13,7 +13,7 @@ For a worked example of single-body and pair energies, see [From DFT energies to
 - **`angles`** (`str`, *optional*): Angle constraints (e.g., `'1-2-3:180'`; default = `None`).  
 - **`graph_multiplicity`** (`int`, *optional*): Graph multiplicity (default = `None`).  
 
-#### How to create it
+## Create the model
 
 You can provide a dictionary where each key is a cluster name and each value is a dictionary of cluster properties:
 
@@ -77,9 +77,7 @@ df = pd.read_csv("energetics_data.csv")  # or create dataframe directly
 energetics_model = EnergeticsModel.from_df(df)
 ```
 
----
-
-#### Adding and removing clusters
+## Adding and removing clusters
 
 Call `add_cluster()` with a dictionary (`cluster_info`) or a pandas Series (`cluster_series`). Include a unique, non-empty `cluster_name`, a finite `cluster_eng` and a non-empty `lattice_state` list. A string representation of the list is also accepted. If specified, `graph_multiplicity` must be a positive integer. An invalid addition raises `EnergeticsModelError` and leaves the model unchanged.
 
@@ -101,9 +99,7 @@ Use the `remove_clusters` method to remove clusters by name:
 energetics_model.remove_clusters(['CO2_point'])
 ```
 
----
-
-#### Writing the `energetics_input.dat` file
+## Writing the `energetics_input.dat` file
 
 The `EnergeticsModel` can generate the `energetics_input.dat` file required by Zacros:
 
@@ -117,9 +113,7 @@ energetics_model.write_energetics_input(output_dir='kmc_simulation', sig_figs_en
 
 This will generate a file named `energetics_input.dat` in the `kmc_simulation` directory.
 
----
-
-#### Accessing energetics data
+## Accessing energetics data
 
 The cluster data is stored internally as a Pandas DataFrame, accessible via the `df` attribute.
 
@@ -127,7 +121,7 @@ The cluster data is stored internally as a Pandas DataFrame, accessible via the 
 print(energetics_model.df)
 ```
 
-#### Full example
+## Full example
 
 Below is an example demonstrating the creation and modification of an `EnergeticsModel`:
 
@@ -168,5 +162,3 @@ energetics_model.write_energetics_input(output_dir='kmc_simulation')
 # Access the DataFrame
 print(energetics_model.df)
 ```
-
----

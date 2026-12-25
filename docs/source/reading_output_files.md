@@ -1,14 +1,12 @@
-# Reading output files
+# Read the output files
 
-After completing a Zacros simulation, `zacrostools` can be used to parse and analyze the results. 
+Open the folder where Zacros ran. The input files describe the model, while the output files record what happened. Keep both sets of files together so that ZacrosTools can match the recorded numbers to species and sites. For a small dataset to practise with, [download the example](getting_started.md).
 
----
+## Extract data from a single simulation
 
-#### Extract data from a single simulation
+Use `KMCOutput` to calculate mean coverages and rates. In ZacrosTools, the turnover frequency (TOF) is the net number of molecules formed per second per square ångström of catalyst. A negative value means that the gas is consumed overall.
 
-The `KMCOutput` class provides a convenient interface to load simulation data from output files, compute averages and coverages, and extract key performance indicators like turnover frequencies (TOFs) and selectivities.
-
-Required parameters: 
+Parameters
 - **`path`** (`str`): Path to the directory containing Zacros output files (e.g., `simulation_input.dat`, `general_output.txt`, `specnum_output.txt`, etc.).  
 - **`analysis_range`** (`list`, *optional*): Portion of the simulation used for averaging and analysis (`[start%, end%]`, default = `[0.0, 100.0]`).  
   Example: `[50, 100]` analyzes only the last half of the simulation.  
@@ -107,7 +105,7 @@ for surf_spec in kmc_output.surf_specs_names:
     print(f"{surf_spec}: {avg_cov:.2f}%")
 ```
 
-#### Extract data from multiple simulations
+## Extract data from multiple simulations
 
 The `read_scan` function can be used to read the results of all KMC simulations in a given scan directory. This function returns a Pandas DataFrame containing key observables for each simulation.
 
