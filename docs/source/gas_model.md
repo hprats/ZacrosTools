@@ -2,6 +2,8 @@
 
 The `GasModel` contains the information about each gas-phase molecule involved in the simulation.
 
+For energy references and the ideal-gas partition function, see [From DFT energies to rate constants](energies_and_rates.md).
+
 #### Properties
 
 - **`type`** (`str`): Molecular type — `'linear'`, `'non_linear'` or `'monoatomic'`.

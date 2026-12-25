@@ -2,15 +2,17 @@
 
 The `ReactionModel` stores information about each elementary reaction step. 
 
+For ZPE, lateral interactions and prefactor equations, see [From DFT energies to rate constants](energies_and_rates.md).
+
 #### Properties
 
 - **`initial`** (`list[str]`): Initial configuration (e.g., `['1 CO* 1', '2 * 1']`).  
 - **`final`** (`list[str]`): Final configuration (e.g., `['1 C* 1', '2 O* 1']`).  
-- **`activ_eng`** (`float`): Activation energy (eV).  
+- **`activ_eng`** (`float`): Forward barrier (eV) for the reacting configuration without spectators.  
 - **`vib_energies_is`** (`list[float]`): Vibrational energies for the initial state (meV).  
 - **`vib_energies_fs`** (`list[float]`): Vibrational energies for the final state (meV).  
 - **`vib_energies_ts`** (`list[float]`, *optional*): Vibrational energies for the transition state (meV).  
-  Omit or set to `[]` for non-activated steps.  
+  Omit or set to `[]` for non-activated adsorption/desorption. For a surface reaction with calculated prefactors, supply the real TS modes.  
 - **`area_site`** (`float`, *optional*): Site area (Å²); required if a gas species participates.  
 - **`molecule_is`** (`str`, *optional*): Name of gas-phase molecule(s) in the initial state (only for adsorption). One or more whitespace-separated species can be provided.  
 - **`molecule_fs`** (`str`, *optional*): Name of gas-phase molecule(s) in the final state (only for desorption). One or more whitespace-separated species can be provided.
@@ -21,7 +23,7 @@ The `ReactionModel` stores information about each elementary reaction step.
 - **`graph_multiplicity`** (`int` or `float`, *optional*): Symmetry factor of the step. The computed pre-exponential factor is divided by this value.  
 - **`fixed_pre_expon`** (`float`, *optional*): Fixed forward pre-exponential factor (no scaling or symmetry applied).  
   Units must follow Zacros conventions:  
-  - Surface/non-activated desorption → `s⁻¹`  
+  - Surface reactions and desorption → `s⁻¹`  
   - Adsorption (activated/non-activated) → `bar⁻¹·s⁻¹`  
 - **`fixed_pe_ratio`** (`float`, *optional*): Fixed pre-exponential ratio `pe_fwd/pe_rev`. Must be used with `fixed_pre_expon`.  
 

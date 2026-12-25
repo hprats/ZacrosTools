@@ -2,9 +2,11 @@
 
 The `EnergeticsModel` stores information about each cluster included in the cluster expansion.
 
+For a worked example of single-body and pair energies, see [From DFT energies to rate constants](energies_and_rates.md).
+
 #### Properties
 
-- **`cluster_eng`** (`float`): Cluster formation energy (eV).  
+- **`cluster_eng`** (`float`): Cluster expansion coefficient (eV). For a pair, enter the interaction energy.  
 - **`lattice_state`** (`list[str]`): Cluster configuration (e.g., `['1 CO* 1', '2 CO* 1']`).  
 - **`site_types`** (`str`, *optional*): Site types (required if `lattice_type='periodic_cell'`).  
 - **`neighboring`** (`str`, *optional*): Connectivity between sites (e.g., `'1-2'`; default = `None`).  

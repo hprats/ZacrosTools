@@ -86,6 +86,7 @@ This project is licensed under the MIT License - see the [LICENSE](https://githu
    gas_model.md
    energetics_model.md
    reaction_model.md
+   energies_and_rates.md
    lattice_model.md
    writing_input_files.md
    reading_output_files.md
