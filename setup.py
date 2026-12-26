@@ -12,14 +12,14 @@ with open("README.md", "r") as f:
 setup(
     name='zacrostools',
     version=__version__,
-    description='A collection of tools for the preparation of input files for ZACROS',
+    description='A Python library for preparing, analysing and visualising kinetic Monte Carlo simulations with Zacros',
     long_description=long_description,
     long_description_content_type='text/markdown',
     packages=find_packages(include=['zacrostools', 'zacrostools.*']),
     url='https://github.com/hprats/ZacrosTools',
     download_url=f'https://github.com/hprats/ZacrosTools/archive/refs/tags/v{__version__}.tar.gz',
     author='Hector Prats',
-    author_email='hpratsgarcia@gmail.com',
+    author_email='hpratsga@ub.edu',
     keywords=['python', 'chemistry', 'KMC', 'ZACROS'],
     install_requires=['numpy', 'pandas', 'scipy', 'matplotlib', 'packaging'],
     extras_require={
